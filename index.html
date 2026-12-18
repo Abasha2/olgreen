@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Olgreen Nutrition</title>
+<style>
+  :root { --g:#2e5e3e; --gl:#e8f1ea; --line:#d9e2db; --red:#b3261e; --ink:#1d2a21; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Tahoma,Arial,sans-serif; background:#f5f7f5; color:var(--ink); font-size:15px; }
+  header { background:var(--g); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header b { font-size:17px; flex:1; }
+  nav { display:flex; gap:6px; overflow-x:auto; padding:8px 10px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:44px; z-index:4; }
+  nav button { white-space:nowrap; background:var(--gl); color:var(--g); }
+  nav button.on { background:var(--g); color:#fff; }
+  main { padding:12px; max-width:980px; margin:auto; }
+  button { font:inherit; border:0; border-radius:8px; padding:9px 14px; background:var(--g); color:#fff; cursor:pointer; }
+  button.sec { background:var(--gl); color:var(--g); }
+  button.warn { background:var(--red); }
+  button:disabled { opacity:.5; }
+  input, select, textarea { font:inherit; width:100%; padding:9px; border:1px solid #b9c7bd; border-radius:8px; background:#fff; }
+  label { display:block; margin:10px 0 4px; font-weight:bold; font-size:13px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row > * { flex:1; min-width:120px; }
+  .row > button, .row > .fix { flex:0 0 auto; min-width:0; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:var(--gl); color:var(--g); }
+  .tag.r { background:#fde7e5; color:var(--red); }
+  .tag.y { background:#fff3cd; color:#7a5b00; }
+  .big { font-size:26px; font-weight:bold; color:var(--g); }
+  .muted { color:#66756b; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { background:var(--gl); color:var(--g); }
+  .scroll { overflow-x:auto; }
+  h3 { margin:4px 0 10px; color:var(--g); }
+  #login { max-width:360px; margin:60px auto; }
+  #msg { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:20px; display:none; z-index:20; max-width:90%; }
+  #msg.err { background:var(--red); }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; z-index:10; overflow:auto; padding:14px; }
+  #modal .card { max-width:720px; margin:20px auto; }
+  .pick { padding:9px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .pick:hover { background:var(--gl); }
+  .svc { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  .svc input[type=checkbox] { width:20px; height:20px; flex:0 0 auto; }
+  .svc span { flex:1; }
+  .svc input[type=number] { width:110px; flex:0 0 auto; }
+  .bkc { cursor:pointer; min-width:110px; font-size:13px; }
+  .bkc.free { color:#9fb3a5; text-align:center; }
+  .bkc.on { background:#fff3cd; }
+  .bkc.done { background:var(--gl); }
+  .bkx { display:block; font-size:12px; color:#999; text-decoration:line-through; }
+</style>
+</head>
+<body>
+<header><b>Olgreen Nutrition</b><span id="who"></span><button class="sec" id="out" style="display:none" onclick="doLogout()">Log out</button></header>
+<nav id="nav" style="display:none"></nav>
+<main id="main"></main>
+<div id="modal" onclick="if(event.target===this)closeModal()"><div class="card" id="modalBody"></div></div>
+<div id="msg"></div>
+<script>
+var T = null, U = null, B = null, VIEW = '';
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function money(n) { return Number(n || 0).toLocaleString('en-US') + ' EGP'; }
+var TR = {'كشف': 'Consultation', 'متابعة': 'Follow-up', 'زيارة مركز': 'Center Visit', 'كاش': 'Cash', 'تحويل': 'Transfer', 'دفع في المكان': 'Paid at clinic',
+  'آجل': 'Pay later', 'مدفوع': 'Paid', 'غير مدفوع': 'Unpaid', 'مستني': 'Waiting', 'خلص': 'Done', 'أدمن': 'Admin', 'استقبال': 'Reception', 'أخصائي': 'Specialist',
+  'إيراد': 'Revenue', 'تحصيل آجل': 'Collected (pay later)', 'مصروف': 'Expense', 'مستني التأكيد': 'Awaiting confirmation', 'إلغاء': 'Visit removed (refund)', 'تم الاستلام': 'Received',
+  'غير محدد': 'Unassigned', 'حضر': 'Attended', 'حضر-ملغي': 'Arrived · cancelled', 'محجوز': 'Booked', 'ملغي': 'Cancelled', 'مؤكد': 'Confirmed', 'خزنة': 'Safe'};
+function fd(s) { s = String(s == null ? '' : s); var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(.*)$/); return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] + m[4] : s; }
+function tr(v) { v = String(v == null ? '' : v); return TR[v] || v; }
+function trText(s) { s = String(s == null ? '' : s); Object.keys(TR).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) { s = s.split(k).join(TR[k]); }); return s.replace(/أوردر/g, 'Order'); }
+function toast(t, err) { var m = $('msg'); m.textContent = t; m.className = err ? 'err' : ''; m.style.display = 'block'; clearTimeout(m._t); m._t = setTimeout(function () { m.style.display = 'none'; }, err ? 5000 : 2500); }
+var API = 'https://woxehwctdtkbllranmwb.supabase.co/rest/v1/rpc/', KEY = 'sb_publishable__wbumoER7kls0xeWLhxVsg_r_Y9So7P';
+var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_password', 'p_name', 'p_code', 'p_pw'], logout: ['logout', 'p_token'],
+  bootstrap: ['bootstrap', 'p_token'], deleteClient: ['delete_client', 'p_token', 'p_pid'], addPatient: ['add_patient', 'p_token', 'p'],
+  createVisit: ['create_visit', 'p_token', 'v'], cancelVisit: ['cancel_visit', 'p_token', 'p_order', 'p_reason'], todayList: ['today_list', 'p_token'],
+  patientFile: ['patient_file', 'p_token', 'p_pid'], saveClinical: ['save_clinical', 'p_token', 'c'], clients: ['clients', 'p_token'],
+  collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
+  handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
+  bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
+  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
+  savePrice: ['save_price', 'p_token', 'p_name', 'p_price'], addUser: ['add_user', 'p_token', 'p_name', 'p_role'], removeUser: ['remove_user', 'p_token', 'p_name'],
+  resetPassword: ['reset_password', 'p_token', 'p_name'], activityLog: ['activity_log_list', 'p_token', 'p_from', 'p_to']};
+function call(fn) {
+  var args = [].slice.call(arguments, 1), d = RPC[fn], body = {};
+  for (var i = 1; i < d.length; i++) { var a = args[i - 1]; body[d[i]] = a === undefined ? null : (typeof a === 'number' && /^p_(amount|actual|price)$/.test(d[i]) ? String(a) : a); }
+  var fail = function (m) {
+    m = String(m || 'Something went wrong. Check the internet and try again').replace(/^Error:\s*/, '');
+    if (m.indexOf('SESSION') >= 0) { T = null; save(null); showLogin(); toast('Please log in again', true); }
+    else toast(m, true);
+    throw new Error(m);
+  };
+  return fetch(API + d[0], {method: 'POST', headers: {apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+    .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }, function () { return {ok: r.ok, j: null}; }); }, function () { return {ok: false, j: null}; })
+    .then(function (x) {
+      if (!x.ok) return fail(x.j && x.j.message);
+      if (x.j && typeof x.j === 'object' && !Array.isArray(x.j) && x.j.error) return fail(x.j.error);
+      return x.j;
+    });
+}
+function save(t) { try { t ? sessionStorage.setItem('olg', t) : sessionStorage.removeItem('olg'); } catch (e) {} }
+function busy(btn, on) { if (btn) btn.disabled = on; }
+function openModal(html) { $('modalBody').innerHTML = html; $('modal').style.display = 'block'; }
+function closeModal() { $('modal').style.display = 'none'; }
+
+/* ---------- login ---------- */
+function showLogin() {
+  $('nav').style.display = 'none'; $('out').style.display = 'none'; $('who').textContent = '';
+  $('main').innerHTML = '<div class="card" id="login"><h3>Log in</h3><label>Your name</label><input id="lu" autocomplete="username" autocapitalize="off">' +
+    '<label>Password</label><input id="lp" type="password" onkeydown="if(event.key===\'Enter\')doLogin()">' +
+    '<div id="first" style="display:none"><p class="muted">Temporary code accepted. Now choose your own password (at least 6 characters) and type it twice.</p><label>New password</label><input id="lp1" type="password"><label>Confirm new password</label><input id="lp2" type="password" onkeydown="if(event.key===\'Enter\')doLogin()"></div>' +
+    '<p class="muted" id="lhint">New user or password reset? Type the temporary code the admin gave you as the password.</p>' +
+    '<p><button id="lb" onclick="doLogin()" style="width:100%">Log in</button></p></div>';
+}
+function doLogin() {
+  var u = $('lu').value.trim(), p = $('lp').value, first = $('first').style.display !== 'none';
+  if (!u) return toast('Enter your name', true);
+  if (!p) return toast('Enter your password', true);
+  if (first) {
+    if (($('lp1').value || '').length < 6) return toast('The new password must be at least 6 characters', true);
+    if ($('lp1').value !== $('lp2').value) return toast('The passwords do not match', true);
+  }
+  busy($('lb'), true);
+  (first ? call('setNewPassword', u, p, $('lp1').value) : call('login', u, p)).then(function (r) {
+    busy($('lb'), false);
+    if (r.mustChange) {
+      $('first').style.display = 'block'; $('lhint').style.display = 'none';
+      $('lu').readOnly = true; $('lp').readOnly = true; $('lb').textContent = 'Save password and log in'; $('lp1').focus(); return;
+    }
+    T = r.token; save(T); start();
+  }, function () { busy($('lb'), false); });
+}
+function doLogout() { call('logout', T).catch(function () {}); T = null; save(null); showLogin(); }
+
+function start() {
+  $('main').innerHTML = '<p class="muted">Loading...</p>';
+  call('bootstrap', T).then(function (b) {
+    B = b; U = b.user;
+    $('who').textContent = tr(U.name) + ' · ' + tr(U.role); $('out').style.display = '';
+    var tabs = U.role === 'أخصائي' ? [['today', 'My cases'], ['schedule', 'My schedule'], ['clients', 'Clients']] :
+      [['today', 'Today'], ['bookings', 'Bookings'], ['newVisit', 'New visit'], ['clients', 'Clients'], ['drawer', 'Drawer & handover']];
+    if (U.role === 'أدمن') tabs = tabs.concat([['treasury', 'Safe'], ['reports', 'Reports'], ['log', 'Activity Log'], ['settings', 'Settings']]);
+    $('nav').innerHTML = tabs.map(function (t) { return '<button id="t_' + t[0] + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('');
+    $('nav').style.display = 'flex';
+    go('today');
+  });
+}
+function go(v) {
+  VIEW = v; if (v !== 'newVisit') BK = null;
+  [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.className = b.id === 't_' + v ? 'on' : ''; });
+  $('main').innerHTML = '<p class="muted">Loading...</p>';
+  ({today: vToday, bookings: function () { vBookings(); }, schedule: vSchedule, newVisit: vNewVisit, clients: vClients, drawer: vDrawer, treasury: vTreasury, reports: vReports, log: vLog, settings: vSettings})[v]();
+}
+
+/* ---------- today ---------- */
+var TODAY = [], TF = '';
+function vToday() {
+  call('todayList', T).then(function (list) {
+    TODAY = list;
+    var spec = U.role === 'أخصائي';
+    var h = '<div class="row"><h3>' + (spec ? 'My cases today' : 'Today\'s cases') + ' (' + list.length + ')</h3>' +
+      (U.role === 'أدمن' ? '<select class="fix" style="width:auto" onchange="TF=this.value;vToday()"><option value="">All specialists</option>' + B.specialists.map(function (n) { return '<option' + (TF === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="-"' + (TF === '-' ? ' selected' : '') + '>No specialist</option></select>' : '') +
+      '<button class="sec" onclick="vToday()">Refresh</button></div>';
+    if (!list.length) h += '<div class="card muted">No cases yet.</div>';
+    list.forEach(function (g, i) {
+      if (TF && (TF === '-' ? g.specialist : g.specialist !== TF)) return;
+      h += '<div class="card"><div class="row"><div><b>' + esc(g.name) + '</b> <span class="muted">' + esc(g.time) + '</span><br>' +
+        esc(g.services.map(tr).join(' + ')) + (g.specialist ? ' · ' + esc(g.specialist) : '') + '<br>' +
+        '<span class="tag ' + (g.state === 'خلص' ? '' : 'y') + '">' + esc(spec && g.state === 'مستني' ? 'Ready to go in' : (tr(g.state) || '-')) + '</span> ' +
+        (spec ? '' : '<span class="tag ' + (g.pay === 'مدفوع' ? '' : 'r') + '">' + esc(tr(g.pay)) + '</span>') +
+        (g.weight !== '' ? ' <span class="tag">' + esc(g.weight) + ' kg</span>' : '') + (g.diet ? ' <span class="tag">' + esc(g.diet) + '</span>' : '') +
+        '</div><button class="sec" onclick="openFile(\'' + esc(g.pid) + '\')">File</button>' +
+        (U.role !== 'استقبال' ? '<button onclick="openClinical(' + i + ')">' + (g.state === 'خلص' ? 'Edit' : 'Record') + '</button>' : '') +
+        (!spec && g.pay !== 'مدفوع' ? '<button class="warn" onclick="askCollect(' + esc(g.order) + ')">Collect</button>' : '') +
+        (!spec && (U.role === 'أدمن' || g.state !== 'خلص') ? '<button class="sec" onclick="askRemove(' + i + ')">Remove</button>' : '') +
+        '</div></div>';
+    });
+    $('main').innerHTML = h;
+  });
+}
+function askRemove(i) {
+  var g = TODAY[i];
+  openModal('<h3>Remove this visit?</h3><p><b>' + esc(g.name) + '</b> · ' + esc(g.services.map(tr).join(' + ')) + (g.specialist ? ' · ' + esc(g.specialist) : '') + ' · Order ' + esc(g.order) + '</p>' +
+    '<p class="muted">The visit is marked as removed (kept in the records and the Activity Log). Money paid for it is taken back out of the drawer as a refund.</p>' +
+    '<label>Reason (optional)</label><input id="rr">' +
+    '<p class="row"><button class="warn" id="rmb" onclick="doRemove(' + esc(g.order) + ')">Remove visit</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+}
+function doRemove(order) {
+  busy($('rmb'), true);
+  call('cancelVisit', T, order, $('rr').value).then(function (r) { closeModal(); toast('Visit removed' + (r ? ' · refund ' + trText(r) : '')); vToday(); }, function () { busy($('rmb'), false); });
+}
+function fileHtml(f, order) {
+  var h = '<h3>' + esc(f.name) + '</h3><p class="muted">' +
+    [f.phone, f.email, f.first && 'First visit ' + fd(f.first), f.dob && 'Born ' + fd(f.dob), f.height && 'Height ' + f.height, f.w0 && 'Starting weight ' + f.w0, f.blood && 'Blood type ' + f.blood, f.occupation].filter(Boolean).map(esc).join(' · ') + '</p>' +
+    '<p><span class="tag">' + f.visits.length + ' visits</span>' + (U.role === 'أخصائي' ? '' : ' <span class="tag">Paid ' + money(f.paid) + '</span>') + '</p>' +
+    (f.history ? '<p><b>History:</b> ' + esc(f.history) + '</p>' : '') +
+    '<p><b>Medications & vitamins:</b> ' + (f.meds && f.meds !== '—' ? '<span style="white-space:pre-wrap">' + esc(f.meds) + '</span>' + (f.medsDate ? ' <span class="muted">(updated ' + esc(fd(f.medsDate)) + ')</span>' : '') : '<span class="muted">None recorded</span>') + '</p>' + (f.cravings ? '<p><b>Cravings:</b> ' + esc(f.cravings) + '</p>' : '') +
+    (!B.att ? '' : '<h3 style="margin-top:14px">Attachments</h3><div id="attl">' + (f.attachments || []).map(attRow).join('') + '</div>' +
+    '<div class="row" style="margin:8px 0 14px"><input type="file" id="attf" accept="image/*,application/pdf"><button class="sec" id="attb" onclick="uploadAtt(\'' + esc(f.id) + '\',\'' + esc(order || '') + '\')">Attach</button></div>') +
+    '<div class="scroll"><table><tr><th>Date</th><th>Service</th><th>Weight</th><th>Diet</th><th>Notes</th><th>New meds</th><th>Specialist</th></tr>';
+  f.visits.forEach(function (v) {
+    h += '<tr><td>' + esc(fd(v.date)) + '</td><td>' + esc(tr(v.service)) + '</td><td>' + esc(v.weight) + '</td><td>' + esc(v.diet) + '</td><td style="white-space:pre-wrap">' + esc(v.notes) + '</td><td style="white-space:pre-wrap">' + esc(v.meds) + '</td><td>' + esc(v.specialist) + '</td></tr>';
+  });
+  if (U.role === 'أخصائي') return h + '</table></div>';
+  h += '</table></div><h3 style="margin-top:14px">Payments</h3><div class="scroll"><table><tr><th>Date</th><th>Order</th><th>Service</th><th>Amount</th><th>Method</th><th>Status</th></tr>';
+  (f.payments || []).forEach(function (p) {
+    h += '<tr><td>' + esc(fd(p.date)) + '</td><td>' + esc(p.order) + '</td><td>' + esc(tr(p.service)) + '</td><td>' + money(p.amount) + '</td><td>' + esc(tr(p.method)) + '</td><td><span class="tag ' + (p.status === 'مدفوع' ? '' : 'r') + '">' + esc(tr(p.status)) + '</span></td></tr>';
+  });
+  return h + '</table></div>';
+}
+function attRow(a) {
+  return '<div class="pick" onclick="openAtt(\'' + esc(a.id) + '\',this)">' + (a.mime === 'application/pdf' ? '📄 ' : '🖼 ') + '<b>' + esc(a.name) + '</b> <span class="muted">' + esc(fd(a.date)) + (a.order ? ' · Order ' + esc(a.order) : '') + ' · ' + esc(tr(a.by)) + '</span></div>';
+}
+function uploadAtt(pid, order) {
+  var f = $('attf').files[0];
+  if (!f) return toast('Choose a file first', true);
+  if (f.size > 10 * 1024 * 1024) return toast('File is larger than 10 MB', true);
+  if (!/^image\//.test(f.type) && f.type !== 'application/pdf') return toast('Only images or PDF are allowed', true);
+  busy($('attb'), true); toast('Uploading...');
+  var rd = new FileReader();
+  rd.onerror = function () { busy($('attb'), false); toast('Could not read the file', true); };
+  rd.onload = function () {
+    call('uploadAttachment', T, {pid: pid, order: order, name: f.name, mime: f.type, b64: String(rd.result).split(',')[1]}).then(function (a) {
+      busy($('attb'), false); $('attf').value = '';
+      $('attl').insertAdjacentHTML('afterbegin', attRow(a)); toast('Uploaded');
+    }, function () { busy($('attb'), false); });
+  };
+  rd.readAsDataURL(f);
+}
+function openAtt(id, el) {
+  if (el._busy) return; el._busy = true; toast('Loading...');
+  call('getAttachment', T, id).then(function (a) {
+    el._busy = false;
+    var bin = atob(a.b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([arr], {type: a.mime}));
+    var old = document.getElementById('attv'); if (old) old.remove();
+    var box = document.createElement('div'); box.id = 'attv'; box.style.margin = '8px 0';
+    box.innerHTML = (a.mime === 'application/pdf' ? '<iframe src="' + url + '" style="width:100%;height:70vh;border:1px solid var(--line)"></iframe>' : '<img src="' + url + '" style="max-width:100%;border-radius:8px">') +
+      '<p><a href="' + url + '" download="' + esc(a.name) + '">Download ' + esc(a.name) + '</a></p>';
+    el.insertAdjacentElement('afterend', box);
+  }, function () { el._busy = false; });
+}
+var CL = [], CSORT = 'last';
+function vClients() {
+  call('clients', T).then(function (l) {
+    CL = l;
+    $('main').innerHTML = '<div class="card"><h3>Clients (' + l.length + ')</h3><div class="row"><input id="cq" placeholder="Search by name or phone" oninput="drawClients()">' +
+      '<select id="cs" class="fix" style="width:auto" onchange="drawClients()"><option value="last">Most recent visit</option><option value="visits">Most visits</option>' + (U.role === 'أخصائي' ? '' : '<option value="paid">Paid most</option>') + '<option value="name">By name</option></select></div>' +
+      '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>';
+    drawClients();
+  });
+}
+function drawClients() {
+  var q = $('cq').value.trim().toLowerCase(), qd = q.replace(/\D/g, ''), s = $('cs').value;
+  var l = CL.filter(function (p) {
+    if (!q) return true;
+    return p[1].toLowerCase().indexOf(q) >= 0 || p[0].toLowerCase() === q || (qd.length >= 3 && p[2].replace(/\D/g, '').indexOf(qd) >= 0);
+  });
+  var k = {last: 4, visits: 3, paid: 5, unpaid: 6}[s];
+  l.sort(function (a, b) { return s === 'name' ? a[1].localeCompare(b[1]) : (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0); });
+  $('cc').textContent = l.length + ' clients' + (l.length > 200 ? ' (showing the first 200, use search)' : '');
+  var h = '<table><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Last visit</th>' + (U.role === 'أخصائي' ? '' : '<th>Paid</th>') + '</tr>';
+  l.slice(0, 200).forEach(function (p) {
+    h += '<tr class="pick" onclick="openFile(\'' + esc(p[0]) + '\')"><td><b>' + esc(p[1]) + '</b></td><td>' + esc(p[2]) + '</td><td>' + p[3] + '</td><td>' + esc(fd(p[4])) + '</td>' + (U.role === 'أخصائي' ? '' : '<td>' + money(p[5]) + '</td>') + '</tr>';
+  });
+  $('ct').innerHTML = h + '</table>';
+}
+function openFile(pid) {
+  openModal('<p class="muted">Loading...</p>');
+  call('patientFile', T, pid).then(function (f) {
+    DELC = [pid, f.name];
+    openModal(fileHtml(f) + '<p><button class="sec" onclick="closeModal()">Close</button></p>' +
+      (U.role === 'أدمن' ? '<p style="text-align:right;margin-top:30px"><a href="#" class="muted" style="font-size:12px" onclick="askDelClient();return false">Delete client</a></p>' : ''));
+  }, closeModal);
+}
+var DELC = null;
+function askDelClient() {
+  var pid = DELC[0], name = DELC[1];
+  openModal('<h3>Delete ' + esc(name) + '?</h3><p class="muted">Use this only for a client added by mistake or a duplicate. The client disappears from the app (lists, search, reports). Their data stays in the records and the deletion is recorded in the Activity Log.</p>' +
+    '<label>Type the client name to confirm</label><input id="dcn">' +
+    '<p class="row"><button class="warn" id="dcb">Delete client</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+  $('dcb').onclick = function () {
+    if ($('dcn').value.trim().toLowerCase() !== String(name).trim().toLowerCase()) return toast('The name does not match', true);
+    busy($('dcb'), true);
+    call('deleteClient', T, pid).then(function () {
+      if (B.patients) B.patients = B.patients.filter(function (p) { return p[0] !== pid; });
+      closeModal(); toast('Client deleted'); if (VIEW === 'clients') vClients();
+    }, function () { busy($('dcb'), false); });
+  };
+}
+function openClinical(i) {
+  var g = TODAY[i];
+  openModal('<p class="muted">Loading...</p>');
+  call('patientFile', T, g.pid).then(function (f) {
+    openModal('<div class="card" style="border-color:var(--g)"><h3>Record visit: ' + esc(g.services.map(tr).join(' + ')) + '</h3><div class="row">' +
+      '<div><label>Weight (kg)</label><input id="cw" type="number" step="0.1" value="' + esc(g.weight) + '"></div>' +
+      '<div><label>Diet type</label><input id="cd" list="dl" value="' + esc(g.diet) + '"><datalist id="dl">' + B.diets.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist></div></div>' +
+      '<label>Notes</label><textarea id="cn" rows="3">' + esc(g.notes) + '</textarea>' +
+      '<label>Medications & vitamins <span class="muted">(edit if anything changed)</span></label><textarea id="cm2" rows="2">' + esc(g.meds && g.meds !== '—' ? g.meds : (f.meds && f.meds !== '—' ? f.meds : '')) + '</textarea>' +
+      clientDetails(g, f) +
+      '<p class="row"><button id="cs" onclick="saveClinical(' + esc(g.order) + ')">Save and close visit</button><button class="sec" onclick="closeModal()">Cancel</button></p></div>' + fileHtml(f, g.order));
+  }, closeModal);
+}
+function clientDetails(g, f) {
+  var first = g.services.indexOf('كشف') >= 0, v = function (x) { return x && x !== '—' ? x : ''; };
+  if (first) return '<h3 style="margin-top:14px">Client details</h3><div class="row"><div><label>Height (cm)</label><input id="ch" type="number" step="0.1" value="' + esc(v(f.height)) + '"></div>' +
+    '<div><label>Starting weight</label><input id="cw0" type="number" step="0.1" value="' + esc(v(f.w0)) + '"></div><div><label>Blood type</label><input id="cbt" value="' + esc(v(f.blood)) + '"></div></div>' +
+    '<label>Medical history</label><textarea id="chi" rows="2">' + esc(v(f.history)) + '</textarea>';
+  var t = iso(new Date()), last = (f.visits || []).filter(function (x) { return v(x.weight) && !(x.date === t && String(x.weight) === String(g.weight)); })[0];
+  var s = [];
+  if (last) s.push('Last weight: <b>' + esc(last.weight) + ' kg</b> (' + fd(last.date) + ')');
+  if (v(f.w0)) s.push('Starting weight: <b>' + esc(f.w0) + ' kg</b>');
+  if (v(f.height)) s.push('Height: <b>' + esc(f.height) + ' cm</b>');
+  if (v(f.blood)) s.push('Blood type: <b>' + esc(f.blood) + '</b>');
+  var miss = (v(f.height) ? '' : '<div><label>Height (cm) <span class="muted">(missing)</span></label><input id="ch" type="number" step="0.1"></div>') +
+    (v(f.blood) ? '' : '<div><label>Blood type <span class="muted">(missing)</span></label><input id="cbt"></div>');
+  return '<h3 style="margin-top:14px">Follow-up</h3><p>' + (s.join(' · ') || '<span class="muted">No earlier measurements</span>') + '</p>' +
+    (miss ? '<div class="row">' + miss + '</div>' : '') +
+    '<label>Medical history <span class="muted">(edit if anything changed)</span></label><textarea id="chi" rows="2">' + esc(v(f.history)) + '</textarea>';
+}
+function saveClinical(order) {
+  busy($('cs'), true);
+  call('saveClinical', T, {order: order, weight: $('cw').value, diet: $('cd').value, notes: $('cn').value, meds: $('cm2').value,
+    info: (function () { var o = {}; [['height', 'ch'], ['w0', 'cw0'], ['blood', 'cbt'], ['history', 'chi']].forEach(function (p) { if ($(p[1])) o[p[0]] = $(p[1]).value; }); return o; })()}).then(function () {
+    var d = $('cd').value.trim(); if (d && B.diets.indexOf(d) < 0) B.diets.push(d);
+    closeModal(); toast('Saved'); vToday();
+  }, function () { busy($('cs'), false); });
+}
+function askCollect(order) {
+  openModal('<h3>Collect order ' + esc(order) + '</h3><label>Payment method</label><select id="cm"><option value="كاش">Cash</option><option value="تحويل">Transfer</option></select>' +
+    '<p class="row"><button id="cb" onclick="doCollect(' + esc(order) + ')">Confirm collection</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+}
+function doCollect(order) {
+  busy($('cb'), true);
+  call('collect', T, order, $('cm').value).then(function (t) { closeModal(); toast('Collected ' + money(t)); go(VIEW); }, function () { busy($('cb'), false); });
+}
+
+/* ---------- new visit ---------- */
+var SEL = null;
+function vNewVisit() {
+  SEL = null;
+  $('main').innerHTML = '<div class="card"><h3>1. Client</h3><div class="row"><input id="q" placeholder="Search by name or phone" oninput="search()"><button class="sec" onclick="newPatientForm()">New client</button></div><div id="res"></div><div id="selBox"></div></div>' +
+    '<div class="card"><h3>2. Service</h3>' + B.services.map(function (s, i) {
+      return '<div class="svc"><input type="checkbox" id="sc' + i + '" onchange="total()"><span>' + esc(tr(s.name)) + '</span><input type="number" id="sp' + i + '" value="' + s.price + '" oninput="total()"></div>';
+    }).join('') + '<p>Total: <span class="big" id="tot">0 EGP</span></p></div>' +
+    '<div class="card"><h3>3. Specialist and payment</h3><div class="row"><div><label>Specialist</label><select id="vs"><option value="">None</option>' +
+    B.specialists.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Payment</label><select id="vp"><option value="">Choose...</option><option value="كاش">Cash</option><option value="تحويل">Transfer</option></select></div></div>' +
+    '<p><button id="vb" onclick="saveVisit()" style="width:100%">Save visit</button></p></div>';
+  if (BK) {
+    $('main').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:var(--g)"><div class="row"><div>From booking: <b>' + esc(BK.name) + '</b> at ' + h12(BK.time) + (BK.spec ? ' with ' + esc(BK.spec) : '') + '</div><button class="sec" onclick="BK=null;vNewVisit()">Clear</button></div></div>');
+    B.services.forEach(function (s, i) { if (BK.services.indexOf(s.name) >= 0) $('sc' + i).checked = true; }); total();
+    if (BK.spec) $('vs').value = BK.spec;
+    if (BK.pid && B.patients.some(function (p) { return p[0] === BK.pid; })) pick(BK.pid);
+    else { $('q').value = BK.name; newPatientForm(); $('pp').value = BK.phone || ''; }
+  }
+}
+function search() {
+  var q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  if (q.length < 2) { $('res').innerHTML = ''; return; }
+  var hits = B.patients.filter(function (p) { return p[1].toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && p[2].replace(/\D/g, '').indexOf(qd) >= 0); }).slice(0, 12);
+  $('res').innerHTML = hits.length ? hits.map(function (p) {
+    return '<div class="pick" onclick="pick(\'' + esc(p[0]) + '\')"><b>' + esc(p[1]) + '</b> <span class="muted">' + esc(p[2]) + '</span></div>';
+  }).join('') : '<p class="muted">No results. Add them as a new client.</p>';
+}
+function pick(id) {
+  SEL = B.patients.filter(function (p) { return p[0] === id; })[0];
+  $('res').innerHTML = ''; $('q').value = '';
+  $('selBox').innerHTML = '<p><span class="tag">Client</span> <b>' + esc(SEL[1]) + '</b> <span class="muted">' + esc(SEL[2]) + '</span> <button class="sec" onclick="openFile(\'' + esc(id) + '\')">File</button></p>';
+}
+function newPatientForm() {
+  openModal('<h3>New client</h3><label>Name</label><input id="pn" value="' + esc($('q').value) + '"><div class="row"><div><label>Phone</label><input id="pp" inputmode="tel"></div><div><label>Date of birth</label><input id="pd" type="date"></div></div>' +
+    '<label>Email</label><input id="pe" type="email">' +
+    '<p class="muted">Height, starting weight, blood type, medical history and medications are filled in by the specialist during the visit.</p>' +
+    '<p class="row"><button id="pbn" onclick="savePatient()">Save</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+}
+function savePatient() {
+  busy($('pbn'), true);
+  call('addPatient', T, {name: $('pn').value, phone: $('pp').value, dob: $('pd').value, email: $('pe').value})
+    .then(function (p) { B.patients.push(p); closeModal(); pick(p[0]); toast('Client added'); }, function () { busy($('pbn'), false); });
+}
+function chosen() {
+  var out = [];
+  B.services.forEach(function (s, i) { if ($('sc' + i).checked) out.push({name: s.name, price: Number($('sp' + i).value || 0)}); });
+  return out;
+}
+function total() { $('tot').textContent = money(chosen().reduce(function (a, s) { return a + s.price; }, 0)); }
+function saveVisit() {
+  var sv = chosen();
+  if (!SEL) return toast('Choose a client', true);
+  if (!sv.length) return toast('Choose a service', true);
+  if (!$('vp').value) return toast('Choose a payment method', true);
+  busy($('vb'), true);
+  call('createVisit', T, {pid: SEL[0], services: sv, specialist: $('vs').value, pay: $('vp').value, booking: BK ? BK.id : ''}).then(function (r) {
+    BK = null;
+    toast('Saved. Order ' + r.order + ' for ' + money(r.total)); go('today');
+  }, function () { busy($('vb'), false); });
+}
+
+/* ---------- drawer ---------- */
+function movesTable(m) {
+  var h = '<div class="scroll"><table><tr><th>Date</th><th>Type</th><th>Description</th><th>Payment</th><th>In</th><th>Out</th><th>User</th></tr>';
+  m.forEach(function (r) { h += '<tr><td>' + esc(fd(r.date)) + '</td><td>' + esc(tr(r.type)) + '</td><td>' + esc(trText(r.desc)) + '</td><td>' + esc(tr(r.method)) + '</td><td>' + (r.inn ? money(r.inn) : '') + '</td><td>' + (r.out ? money(r.out) : '') + '</td><td>' + esc(tr(r.user)) + '</td></tr>'; });
+  return h + '</table></div>';
+}
+function handsTable(l, admin) {
+  var h = '<div class="scroll"><table><tr><th>No.</th><th>Date</th><th>From</th><th>Cash in</th><th>Expenses</th><th>Expected</th><th>Handed over</th><th>Difference</th><th>Status</th>' + (admin ? '<th></th>' : '') + '</tr>';
+  l.forEach(function (x) {
+    h += '<tr><td>' + esc(x.id) + '</td><td>' + esc(fd(x.date)) + '</td><td>' + esc(tr(x.from)) + '</td><td>' + (x.cashIn === '' ? '' : money(x.cashIn)) + '</td><td>' + (x.exp === '' ? '' : money(x.exp)) + '</td><td>' + money(x.expected) + '</td><td>' + money(x.actual) + '</td><td>' + (x.diff ? '<span class="tag r">' + money(x.diff) + '</span>' : '-') + '</td><td>' + esc(tr(x.status)) + (x.note ? '<br><span class="muted">' + esc(x.note) + '</span>' : '') + '</td>' +
+      (admin ? '<td>' + (x.status !== 'تم الاستلام' ? '<button onclick="confirmHand(\'' + esc(x.id) + '\',this)">Received</button>' : '') + '</td>' : '') + '</tr>';
+  });
+  return h + '</table></div>';
+}
+function expenseForm(where, title, hint) {
+  return '<div class="card"><h3>' + title + '</h3><div class="row"><input id="ed" placeholder="Description (what it was spent on)"><input id="ea" type="number" placeholder="Amount"><button id="eb" onclick="saveExpense(\'' + where + '\')">Add</button></div><p class="muted">' + hint + '</p></div>';
+}
+function saveExpense(where) {
+  busy($('eb'), true);
+  call('addExpense', T, $('ed').value, $('ea').value, where).then(function () { toast('Expense added'); go(VIEW); }, function () { busy($('eb'), false); });
+}
+function vDrawer() {
+  call('drawer', T).then(function (d) {
+    $('main').innerHTML = '<div class="card"><h3>Cash in the drawer</h3><span class="big">' + money(d.drawer) + '</span><p class="muted">Cash in since last handover ' + money(d.cashIn) + ' − drawer expenses ' + money(d.exp) + '</p></div>' +
+      expenseForm('drawer', 'Drawer expenses', 'Anything paid in cash from the drawer at the clinic. Add it before you hand over.') +
+      '<div class="card"><h3>Shift handover</h3><table><tr><td>Cash in</td><td>' + money(d.cashIn) + '</td></tr><tr><td>Drawer expenses</td><td>− ' + money(d.exp) + '</td></tr><tr><td><b>To hand over</b></td><td><b>' + money(d.drawer) + '</b></td></tr></table><div class="row" style="margin-top:10px"><input id="ha" type="number" placeholder="Cash you are actually handing over"><input id="hn" placeholder="Notes (optional)"><button id="hb" onclick="doHandover()">Hand over</button></div></div>' +
+      '<div class="card"><h3>Not handed over yet</h3>' + movesTable(d.open) + '</div>' +
+      (d.hands.length ? '<div class="card"><h3>Handovers awaiting confirmation</h3>' + handsTable(d.hands, false) + '</div>' : '');
+  });
+}
+function doHandover() {
+  if ($('ha').value === '') return toast('Enter the amount you are handing over', true);
+  busy($('hb'), true);
+  call('handover', T, $('ha').value, $('hn').value).then(function (r) {
+    toast('Handover ' + r.id + ' saved' + (r.diff ? ' · difference ' + money(r.diff) : '')); go(VIEW);
+  }, function () { busy($('hb'), false); });
+}
+
+/* ---------- bookings ---------- */
+var BW = null, BD = null, BK = null, BK0 = null, BL = [], BH = {open: '12:00', close: '20:00'};
+var DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function addDays(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); }
+function wkStart(s) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 1) % 7); return iso(d); }
+function dayName(s) { return DN[new Date(s + 'T12:00:00').getDay()]; }
+function toMin(t) { var p = String(t).split(':'); return +p[0] * 60 + +p[1]; }
+function hhmm(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+function h12(t) { var m = toMin(t), h = Math.floor(m / 60); return (h % 12 || 12) + ':' + ('0' + m % 60).slice(-2) + (h < 12 ? ' AM' : ' PM'); }
+function slots() { var o = []; for (var m = toMin(BH.open); m < toMin(BH.close); m += 15) o.push(hhmm(m)); return o; }
+function bkWeek(n) {
+  var t = iso(new Date()), w = n === 0 ? wkStart(t) : addDays(BW, 7 * n);
+  BW = w; BD = (t >= w && t <= addDays(w, 6)) ? t : w;
+  VIEW === 'schedule' ? vSchedule() : vBookings();
+}
+function weekBar() {
+  return '<div class="row"><button class="sec fix" onclick="bkWeek(-1)">◀</button><b style="text-align:center">' + fd(BW) + ' – ' + fd(addDays(BW, 6)) + '</b><button class="sec fix" onclick="bkWeek(1)">▶</button><button class="sec fix" onclick="bkWeek(0)">This week</button></div>';
+}
+function vBookings() {
+  if (!BW) { BD = iso(new Date()); BW = wkStart(BD); }
+  call('bookings', T, BW, addDays(BW, 6)).then(function (r) { BL = r.list; BH = r.hours; drawBookings(); });
+}
+function drawBookings() {
+  var t = iso(new Date()), cols = B.specialists.concat(['']), sl = slots();
+  var h = '<div class="card">' + weekBar() + '<div class="row" style="margin-top:8px;gap:4px">';
+  for (var i = 0; i < 7; i++) {
+    var d = addDays(BW, i), n = BL.filter(function (b) { return b.date === d && b.status !== 'حضر-ملغي'; }).length;
+    h += '<button class="fix' + (d === BD ? '' : ' sec') + '" style="padding:6px 9px" onclick="BD=\'' + d + '\';drawBookings()">' + dayName(d) + ' ' + (+d.slice(8)) + (n ? ' · ' + n : '') + '</button>';
+  }
+  h += '</div></div>';
+  var day = BL.filter(function (b) { return b.date === BD; }), live = day.filter(function (b) { return b.status !== 'حضر-ملغي'; });
+  h += '<div class="card scroll"><h3>' + dayName(BD) + ' ' + fd(BD) + ' <span class="muted">(' + live.length + ' bookings)</span></h3><table><tr><th>Time</th>' +
+    cols.map(function (c) { return '<th>' + esc(c ? tr(c) : 'No specialist') + '</th>'; }).join('') + '</tr>';
+  sl.forEach(function (s) {
+    h += '<tr><td class="muted" style="white-space:nowrap">' + h12(s) + '</td>';
+    cols.forEach(function (c, ci) {
+      var here = day.filter(function (x) { return x.time === s && x.spec === c; });
+      var b = here.filter(function (x) { return x.status !== 'حضر-ملغي'; })[0];
+      var xs = here.filter(function (x) { return x.status === 'حضر-ملغي'; }).map(function (x) {
+        return '<span class="bkx" onclick="event.stopPropagation();openBooking(\'' + esc(x.id) + '\')">' + esc(x.name) + ' · arrived · cancelled</span>';
+      }).join('');
+      if (b) h += '<td class="bkc ' + (b.status === 'حضر' ? 'done' : 'on') + '" onclick="openBooking(\'' + esc(b.id) + '\')"><b>' + esc(b.name) + '</b><br><span class="muted">' + esc(b.services.map(tr).join(' + ')) + (b.status === 'حضر' ? ' · arrived' : '') + '</span>' + xs + '</td>';
+      else h += BD < t ? '<td>' + xs + '</td>' : '<td class="bkc free" onclick="newBooking(\'' + s + '\',' + ci + ')">' + xs + '+</td>';
+    });
+    h += '</tr>';
+  });
+  h += '</table>';
+  var other = day.filter(function (b) { return sl.indexOf(b.time) < 0 || cols.indexOf(b.spec) < 0; });
+  if (other.length) h += '<h3 style="margin-top:12px">Other bookings this day</h3>' + other.map(function (b) { return '<div class="pick" onclick="openBooking(\'' + esc(b.id) + '\')">' + h12(b.time) + ' · <b>' + esc(b.name) + '</b> · ' + esc(b.spec || 'No specialist') + '</div>'; }).join('');
+  $('main').innerHTML = h + '</div>';
+}
+function newBooking(time, ci) {
+  bookingForm({id: '', date: BD, time: time, spec: B.specialists[ci] || '', pid: '', name: '', phone: '', services: [], note: '', status: 'محجوز'});
+}
+function openBooking(id) { bookingForm(JSON.parse(JSON.stringify(BL.filter(function (b) { return b.id === id; })[0]))); }
+function bookingForm(b) {
+  BK0 = b;
+  var ro = b.status !== 'محجوز', t = iso(new Date());
+  var h = '<h3>' + (b.id ? 'Booking' : 'New booking') + (b.status === 'حضر' ? ' <span class="tag">Arrived</span>' : b.status === 'حضر-ملغي' ? ' <span class="tag r">Arrived · visit cancelled</span>' : '') + '</h3>' +
+    (b.id ? '<p class="card" style="background:var(--gl)"><b>' + dayName(b.date) + ' ' + fd(b.date) + ' · ' + h12(b.time) + ' · ' + esc(b.spec || 'No specialist') + '</b>' +
+      (ro ? '' : ' <button class="sec" onclick="askMove()">Move to another time / specialist</button>') + '</p>' : '') +
+    '<div class="row"' + (b.id ? ' style="display:none"' : '') + '><div><label>Day</label><input id="bd" type="date" min="' + t + '" value="' + b.date + '"></div>' +
+    '<div><label>Time</label><select id="bt">' + slots().concat(slots().indexOf(b.time) < 0 ? [b.time] : []).map(function (s) { return '<option value="' + s + '"' + (s === b.time ? ' selected' : '') + '>' + h12(s) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Specialist</label><select id="bs"><option value="">No specialist</option>' + B.specialists.map(function (c) { return '<option' + (c === b.spec ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
+    '<label>Client</label><div id="bcl"></div>' +
+    '<label>Services</label><div>' + B.services.map(function (s, i) { return '<label style="font-weight:normal;display:inline-block;margin-right:16px"><input type="checkbox" style="width:auto" id="bsv' + i + '"' + (b.services.indexOf(s.name) >= 0 ? ' checked' : '') + '> ' + esc(tr(s.name)) + '</label>'; }).join('') + '</div>' +
+    '<label>Notes</label><input id="bn" value="' + esc(b.note || '') + '">' +
+    '<p class="row">' + (ro ? '' : '<button id="bsb" onclick="saveBooking()">' + (b.id ? 'Save changes' : 'Save') + '</button>') +
+    (b.id && !ro && b.date === t ? '<button onclick="arrived()">Client arrived → start visit</button>' : '') +
+    (b.id && !ro ? '<button class="warn" onclick="askCancelBooking()">Cancel booking</button>' : '') +
+    '<button class="sec" onclick="closeModal()">Close</button></p>';
+  openModal(h); drawBkClient();
+}
+function drawBkClient() {
+  var b = BK0;
+  if (b.pid) {
+    $('bcl').innerHTML = '<p><b>' + esc(b.name) + '</b> <span class="muted">' + esc(b.phone) + '</span>' + (b.status === 'محجوز' ? ' <button class="sec" onclick="BK0.pid=\'\';BK0.name=\'\';BK0.phone=\'\';drawBkClient()">Change</button>' : '') + '</p>';
+    return;
+  }
+  $('bcl').innerHTML = '<input id="bq" placeholder="Search existing client by name or phone" oninput="bkSearch()"><div id="bres"></div>' +
+    '<div class="row" style="margin-top:6px"><input id="bnm" placeholder="Or a new client: name" value="' + esc(b.name) + '"><input id="bph" placeholder="Phone" inputmode="tel" value="' + esc(b.phone) + '"></div>' +
+    '<p class="muted">For a new client a name is enough for now. The full file is filled in when they arrive.</p>';
+}
+function bkSearch() {
+  var q = $('bq').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  if (q.length < 2) { $('bres').innerHTML = ''; return; }
+  var hits = B.patients.filter(function (p) { return p[1].toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && p[2].replace(/\D/g, '').indexOf(qd) >= 0); }).slice(0, 8);
+  $('bres').innerHTML = hits.map(function (p) { return '<div class="pick" onclick="bkPick(\'' + esc(p[0]) + '\')"><b>' + esc(p[1]) + '</b> <span class="muted">' + esc(p[2]) + '</span></div>'; }).join('') || '<p class="muted">No results. Type the name below as a new client.</p>';
+}
+function bkPick(id) { var p = B.patients.filter(function (x) { return x[0] === id; })[0]; BK0.pid = p[0]; BK0.name = p[1]; BK0.phone = p[2]; drawBkClient(); }
+function saveBooking() {
+  var b = BK0, sv = [];
+  B.services.forEach(function (s, i) { if ($('bsv' + i).checked) sv.push(s.name); });
+  var o = {id: b.id, date: $('bd').value, time: $('bt').value, specialist: $('bs').value, pid: b.pid, services: sv, note: $('bn').value,
+    name: b.pid ? b.name : $('bnm').value, phone: b.pid ? b.phone : $('bph').value};
+  busy($('bsb'), true);
+  call('saveBooking', T, o).then(function () {
+    closeModal(); toast('Booking saved'); BD = o.date; BW = wkStart(o.date); vBookings();
+  }, function () { busy($('bsb'), false); });
+}
+function askMove() {
+  var b = BK0, t = iso(new Date());
+  openModal('<h3>Move booking</h3><p><b>' + esc(b.name) + '</b><br><span class="muted">Now: ' + dayName(b.date) + ' ' + fd(b.date) + ' · ' + h12(b.time) + ' · ' + esc(b.spec || 'No specialist') + '</span></p>' +
+    '<div class="row"><div><label>New day</label><input id="md" type="date" min="' + t + '" value="' + b.date + '" onchange="moveSlots()"></div>' +
+    '<div><label>Specialist</label><select id="ms" onchange="moveSlots()"><option value="">No specialist</option>' + B.specialists.map(function (c) { return '<option' + (c === b.spec ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
+    '<label>Free times</label><select id="mt"></select>' +
+    '<p class="row"><button id="mvb" onclick="doMove()">Move booking</button><button class="sec" onclick="bookingForm(BK0)">Back</button></p>');
+  moveSlots();
+}
+function moveSlots() {
+  var d = $('md').value, s = $('ms').value, key = d + '|' + s;
+  if (!d) return;
+  $('mt').innerHTML = '<option value="">Loading...</option>'; $('mt').dataset.k = key;
+  call('bookings', T, d, d).then(function (r) {
+    if ($('mt') === null || $('mt').dataset.k !== key) return;
+    var taken = r.list.filter(function (x) { return x.id !== BK0.id && x.spec === s; }).map(function (x) { return x.time; });
+    var now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), today = iso(now);
+    var free = slots().filter(function (x) { return taken.indexOf(x) < 0 && (d !== today || toMin(x) > nowMin); });
+    $('mt').innerHTML = free.length ? free.map(function (x) { return '<option value="' + x + '"' + (x === BK0.time ? ' selected' : '') + '>' + h12(x) + '</option>'; }).join('') : '<option value="">No free times this day</option>';
+  });
+}
+function doMove() {
+  var b = BK0, o = {id: b.id, date: $('md').value, time: $('mt').value, specialist: $('ms').value, pid: b.pid, name: b.name, phone: b.phone, services: b.services, note: b.note};
+  if (!o.time) return toast('Choose a free time', true);
+  if (o.date === b.date && o.time === b.time && o.specialist === b.spec) return toast('Nothing changed', true);
+  busy($('mvb'), true);
+  call('saveBooking', T, o).then(function () {
+    closeModal(); toast('Booking moved to ' + dayName(o.date) + ' ' + fd(o.date) + ' ' + h12(o.time)); BD = o.date; BW = wkStart(o.date); vBookings();
+  }, function () { busy($('mvb'), false); });
+}
+function askCancelBooking() {
+  var b = BK0;
+  openModal('<h3>Cancel booking?</h3><p><b>' + esc(b.name) + '</b> · ' + dayName(b.date) + ' ' + fd(b.date) + ' ' + h12(b.time) + (b.spec ? ' · ' + esc(b.spec) : '') + '</p><label>Reason (optional)</label><input id="cbr">' +
+    '<p class="row"><button class="warn" id="cbb" onclick="doCancelBooking()">Cancel booking</button><button class="sec" onclick="bookingForm(BK0)">Back</button></p>');
+}
+function doCancelBooking() {
+  busy($('cbb'), true);
+  call('cancelBooking', T, BK0.id, $('cbr').value).then(function () { closeModal(); toast('Booking cancelled'); vBookings(); }, function () { busy($('cbb'), false); });
+}
+function arrived() { BK = BK0; closeModal(); go('newVisit'); }
+function vSchedule() {
+  if (!BW) { BD = iso(new Date()); BW = wkStart(BD); }
+  call('bookings', T, BW, addDays(BW, 6)).then(function (r) {
+    var t = iso(new Date()), h = '<div class="card">' + weekBar() + '</div>';
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(BW, i), l = r.list.filter(function (b) { return b.date === d; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
+      h += '<div class="card"' + (d === t ? ' style="border-color:var(--g)"' : '') + '><h3>' + dayName(d) + ' ' + fd(d) + (d === t ? ' <span class="tag">Today</span>' : '') + ' <span class="muted">(' + l.length + ')</span></h3>' +
+        (l.length ? '<table>' + l.map(function (b) { return '<tr><td style="white-space:nowrap">' + h12(b.time) + '</td><td><b>' + esc(b.name) + '</b>' + (b.note ? '<br><span class="muted">' + esc(b.note) + '</span>' : '') + '</td><td>' + esc(b.services.map(tr).join(' + ')) + '</td><td>' + (b.status === 'حضر' ? '<span class="tag">Arrived</span>' : b.status === 'حضر-ملغي' ? '<span class="tag r">Cancelled</span>' : '<span class="tag y">Booked</span>') + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No bookings.</p>') + '</div>';
+    }
+    $('main').innerHTML = h;
+  });
+}
+
+/* ---------- admin ---------- */
+function vTreasury() {
+  call('treasury', T).then(function (d) {
+    $('main').innerHTML = '<div class="row"><div class="card"><h3>Safe</h3><span class="big">' + money(d.safe) + '</span><p class="muted">Received handovers minus admin expenses.</p></div>' +
+      '<div class="card"><h3>Drawer (not handed over yet)</h3><span class="big">' + money(d.drawer) + '</span></div></div>' + expenseForm('safe', 'Expense from the safe (admin)', 'Comes out of the safe, not the drawer. For adjusting the monthly accounts.') +
+      '<div class="card"><h3>Handovers</h3>' + handsTable(d.hands, true) + '</div><div class="card"><h3>Recent transactions</h3>' + movesTable(d.moves) + '</div>';
+  });
+}
+function confirmHand(id, btn) {
+  busy(btn, true);
+  call('confirmHandover', T, id).then(function () { toast('Marked as received'); vTreasury(); }, function () { busy(btn, false); });
+}
+function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function vReports() {
+  var n = new Date();
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>From</label><input id="rf" type="date" value="' + iso(new Date(n.getFullYear(), n.getMonth(), 1)) + '"></div><div><label>To</label><input id="rt" type="date" value="' + iso(n) + '"></div><button id="rb" onclick="runReport()" style="align-self:flex-end">Show</button></div></div><div id="rep"></div>';
+  runReport();
+}
+function kv(title, obj, fmt, h1, h2) {
+  var keys = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
+  return '<div class="card"><h3>' + title + '</h3><table><tr><th>' + h1 + '</th><th>' + h2 + '</th></tr>' + keys.map(function (k) { return '<tr><td>' + esc(tr(k)) + '</td><td>' + fmt(obj[k]) + '</td></tr>'; }).join('') + '</table></div>';
+}
+function runReport() {
+  busy($('rb'), true); $('rep').innerHTML = '<p class="muted">Calculating...</p>';
+  call('report', T, $('rf').value, $('rt').value).then(function (r) {
+    busy($('rb'), false);
+    var days = {}; Object.keys(r.byDay).sort().reverse().forEach(function (d) { days[d] = r.byDay[d]; });
+    var plain = function (x) { return x; };
+    var sv = Object.keys(r.svc).sort(function (a, b) { return r.svc[b] - r.svc[a]; }), sp = Object.keys(r.specSvc).sort();
+    var mx = '<div class="card scroll"><h3>Services per specialist</h3><table><tr><th>Specialist</th>' + sv.map(function (s) { return '<th>' + esc(tr(s)) + '</th>'; }).join('') + '<th>Total</th></tr>' +
+      sp.map(function (p) { var t = 0; return '<tr><td>' + esc(tr(p)) + '</td>' + sv.map(function (s) { var n = r.specSvc[p][s] || 0; t += n; return '<td>' + n + '</td>'; }).join('') + '<td><b>' + t + '</b></td></tr>'; }).join('') + '</table></div>';
+    var h = '<div class="row"><div class="card"><h3>Revenue</h3><span class="big">' + money(r.paid) + '</span></div>' +
+      sv.map(function (s) { return '<div class="card"><h3>' + esc(tr(s)) + '</h3><span class="big">' + r.svc[s] + '</span></div>'; }).join('') + '</div>' + mx +
+      '<div class="row">' + kv('Revenue by service', r.byService, money, 'Service', 'Amount') + kv('Revenue by payment method', r.byMethod, money, 'Method', 'Amount') + '</div>' +
+      '<div class="row">' + kv('Revenue by specialist', r.bySpec, money, 'Specialist', 'Amount') + kv('Cases per specialist', r.cases, plain, 'Specialist', 'Cases') + '</div>' +
+      '<div class="card"><h3>Revenue by day</h3><table><tr><th>Day</th><th>Amount</th></tr>' + Object.keys(days).map(function (d) { return '<tr><td>' + fd(d) + '</td><td>' + money(days[d]) + '</td></tr>'; }).join('') + '</table></div>' +
+      '<div class="card scroll"><h3>Clients who stopped coming (last visit over 60 days ago)</h3><table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + r.inactive.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table></div>';
+    $('rep').innerHTML = h;
+  }, function () { busy($('rb'), false); });
+}
+var LOG = [];
+function vLog() {
+  var n = new Date();
+  $('main').innerHTML = '<div class="card" dir="ltr" style="text-align:left"><h3>Activity Log: who did what</h3><div class="row"><div><label>From</label><input id="lf" type="date" value="' + iso(new Date(n.getTime() - 6 * 864e5)) + '"></div><div><label>To</label><input id="lt" type="date" value="' + iso(n) + '"></div><button id="lb2" onclick="loadLog()" style="align-self:flex-end">Show</button></div>' +
+    '<div class="row" style="margin-top:8px"><select id="lu2" onchange="drawLog()"></select><select id="la" onchange="drawLog()"></select><input id="lq" placeholder="Search details (client name, order)" oninput="drawLog()"></div>' +
+    '<p class="muted" id="lc"></p><div class="scroll" id="lt2"></div></div>';
+  loadLog();
+}
+function loadLog() {
+  busy($('lb2'), true); $('lt2').innerHTML = '<p class="muted">Loading...</p>';
+  call('activityLog', T, $('lf').value, $('lt').value).then(function (l) {
+    busy($('lb2'), false); LOG = l;
+    var us = {}, ac = {};
+    l.forEach(function (r) { us[r[2]] = 1; ac[r[4]] = 1; });
+    var opt = function (o, first) { return '<option value="">' + first + '</option>' + Object.keys(o).sort().map(function (k) { return '<option value="' + esc(k) + '">' + esc(tr(k)) + '</option>'; }).join(''); };
+    $('lu2').innerHTML = opt(us, 'All users'); $('la').innerHTML = opt(ac, 'All actions');
+    drawLog();
+  }, function () { busy($('lb2'), false); });
+}
+function drawLog() {
+  var u = $('lu2').value, a = $('la').value, q = $('lq').value.trim().toLowerCase();
+  var l = LOG.filter(function (r) { return (!u || r[2] === u) && (!a || r[4] === a) && (!q || (r[5] + ' ' + r[6]).toLowerCase().indexOf(q) >= 0); });
+  $('lc').textContent = l.length + ' actions' + (LOG.length >= 2000 ? ' (latest 2,000 in this period; narrow the dates for older ones)' : '');
+  var h = '<table><tr><th style="text-align:left">Time</th><th style="text-align:left">User</th><th style="text-align:left">Action</th><th style="text-align:left">Reference</th><th style="text-align:left">Details</th></tr>';
+  l.slice(0, 500).forEach(function (r) {
+    var bad = /Failed|reset/i.test(r[4]);
+    h += '<tr><td style="white-space:nowrap;text-align:left">' + esc(fd(r[0])) + '<br><span class="muted">' + esc(r[1]) + '</span></td><td style="text-align:left">' + esc(tr(r[2])) + '<br><span class="muted">' + esc(tr(r[3])) + '</span></td><td style="text-align:left"><span class="tag' + (bad ? ' r' : '') + '">' + esc(r[4]) + '</span></td><td style="text-align:left">' + esc(String(r[5]).replace(/\b[PB]\d{4,5}\b\s*·?\s*/g, '')) + '</td><td style="white-space:pre-wrap;text-align:left">' + esc(String(r[6]).replace(/ · From booking B\d+/g, ' · From a booking')) + '</td></tr>';
+  });
+  $('lt2').innerHTML = h + '</table>' + (l.length > 500 ? '<p class="muted">Showing the first 500. Use the filters.</p>' : '');
+}
+function vSettings() {
+  call('settings', T).then(function (s) {
+    var h = '<div class="card"><h3>Booking hours</h3><div class="row"><div><label>Opens</label><input id="ho" type="time" step="900" value="' + s.hours.open + '"></div><div><label>Closes</label><input id="hc" type="time" step="900" value="' + s.hours.close + '"></div><button id="hb2" style="align-self:flex-end" onclick="saveHours()">Save</button></div><p class="muted">Bookings are made in 15-minute slots between these times.</p></div>' +
+      '<div class="card"><h3>Prices</h3>' + s.services.map(function (x, i) {
+      return '<div class="svc"><span>' + esc(tr(x.name)) + '</span><input type="number" id="pr' + i + '" value="' + x.price + '"><button class="sec" onclick="savePrice(' + i + ',this)">Save</button></div>';
+    }).join('') + '</div><div class="card"><h3>Users</h3><table><tr><th>Name</th><th>Role</th><th>Password</th><th></th></tr>' + s.users.map(function (u, i) {
+      return '<tr><td>' + esc(tr(u.name)) + '</td><td>' + esc(tr(u.role)) + '</td><td>' + (u.hasPw ? 'Set' : u.temp ? '<span class="tag y">Waiting for first login' + (u.exp ? ' · code valid till ' + fmtDT(u.exp) : '') + '</span>' : '<span class="tag y">No password</span>') + '</td><td style="white-space:nowrap">' + '<button class="sec" onclick="resetPw(' + i + ',this)">' + (u.hasPw ? 'Reset password' : 'New temporary code') + '</button> ' + (u.name !== U.name ? '<button class="warn" onclick="askRmUser(' + i + ')">Remove</button>' : '') + '</td></tr>';
+    }).join('') + '</table><div class="row" style="margin-top:10px"><input id="un" placeholder="Person\'s name (they type it to log in)"><select id="ur"><option value="أخصائي">Specialist</option><option value="استقبال">Reception</option><option value="أدمن">Admin</option></select><button id="ub" onclick="addUser()">Add</button></div>' +
+      '<p class="muted">Each person logs in by typing their own name (capital letters do not matter). A new user or a password reset gets a 6-digit temporary code, valid for 3 days: they log in with it once, then choose their own password. Remove stops them from logging in; their past work stays in the records.</p></div>';
+    $('main').innerHTML = h; window._S = s;
+  });
+}
+function saveHours() { busy($('hb2'), true); call('saveHours', T, $('ho').value, $('hc').value).then(function () { busy($('hb2'), false); toast('Booking hours saved'); }, function () { busy($('hb2'), false); }); }
+function savePrice(i, btn) {
+  busy(btn, true);
+  call('savePrice', T, _S.services[i].name, $('pr' + i).value).then(function () { busy(btn, false); B.services[i].price = Number($('pr' + i).value); toast('Price saved'); }, function () { busy(btn, false); });
+}
+function fmtDT(ms) { var d = new Date(ms); return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function showCode(r) {
+  vSettings();
+  openModal('<h3>Temporary code for ' + esc(tr(r.name)) + '</h3><p style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;margin:14px 0">' + esc(r.code) + '</p>' +
+    '<p class="muted">Give this code to ' + esc(tr(r.name)) + '. They log in with their name and this code, then choose their own password. It works once and expires in 3 days. It will not be shown again.</p>' +
+    '<p class="row"><button onclick="closeModal()">Done</button></p>');
+}
+function resetPw(i, btn) {
+  var u = _S.users[i];
+  if (!u.hasPw) return doResetPw(i, btn);
+  openModal('<h3>Reset the password of ' + esc(tr(u.name)) + '?</h3><p class="muted">Their current password will stop working. You will get a temporary code to give them.</p>' +
+    '<p class="row"><button class="warn" id="rpb" onclick="doResetPw(' + i + ',this)">Reset and get code</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+}
+function doResetPw(i, btn) { busy(btn, true); call('resetPassword', T, _S.users[i].name).then(showCode, function () { busy(btn, false); }); }
+function askRmUser(i) {
+  var u = _S.users[i];
+  openModal('<h3>Remove ' + esc(tr(u.name)) + '?</h3><p class="muted">' + esc(tr(u.role)) + '. They will not be able to log in anymore. Their past visits and actions stay in the records and the Activity Log.</p>' +
+    '<p class="row"><button class="warn" id="rub" onclick="rmUser(' + i + ')">Remove user</button><button class="sec" onclick="closeModal()">Cancel</button></p>');
+}
+function rmUser(i) { busy($('rub'), true); call('removeUser', T, _S.users[i].name).then(function () { closeModal(); toast('User removed'); vSettings(); }, function () { busy($('rub'), false); }); }
+function addUser() { busy($('ub'), true); call('addUser', T, $('un').value, $('ur').value).then(showCode, function () { busy($('ub'), false); }); }
+
+try { T = sessionStorage.getItem('olg'); } catch (e) {}
+if (T) start(); else showLogin();
+</script>
+</body>
+</html>
