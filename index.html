@@ -627,7 +627,7 @@ function runReport() {
       '<div class="row">' + kv('Revenue by service', r.byService, money, 'Service', 'Amount') + kv('Revenue by payment method', r.byMethod, money, 'Method', 'Amount') + '</div>' +
       '<div class="row">' + kv('Revenue by specialist', r.bySpec, money, 'Specialist', 'Amount') + kv('Cases per specialist', r.cases, plain, 'Specialist', 'Cases') + '</div>' +
       '<div class="card"><h3>Revenue by day</h3><table><tr><th>Day</th><th>Amount</th></tr>' + Object.keys(days).map(function (d) { return '<tr><td>' + fd(d) + '</td><td>' + money(days[d]) + '</td></tr>'; }).join('') + '</table></div>' +
-      '<div class="card scroll"><h3>Clients who stopped coming (last visit over 60 days ago)</h3><table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + r.inactive.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table></div>';
+      '<div class="card scroll"><h3>Clients who stopped coming (last visit over 30 days ago)</h3><table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + r.inactive.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table></div>';
     $('rep').innerHTML = h;
   }, function () { busy($('rb'), false); });
 }
