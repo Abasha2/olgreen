@@ -80,7 +80,7 @@ var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_passwor
   collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
   handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
   bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
-  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
+  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
   savePrice: ['save_price', 'p_token', 'p_name', 'p_price'], addUser: ['add_user', 'p_token', 'p_name', 'p_role'], removeUser: ['remove_user', 'p_token', 'p_name'],
   resetPassword: ['reset_password', 'p_token', 'p_name'], activityLog: ['activity_log_list', 'p_token', 'p_from', 'p_to']};
 function call(fn) {
@@ -447,6 +447,7 @@ function dayName(s) { return DN[new Date(s + 'T12:00:00').getDay()]; }
 function toMin(t) { var p = String(t).split(':'); return +p[0] * 60 + +p[1]; }
 function hhmm(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
 function h12(t) { var m = toMin(t), h = Math.floor(m / 60); return (h % 12 || 12) + ':' + ('0' + m % 60).slice(-2) + (h < 12 ? ' AM' : ' PM'); }
+function isOff(d) { return !!BH.days && BH.days.indexOf(new Date(d + 'T12:00:00').getDay()) < 0; }
 function slots() { var o = []; for (var m = toMin(BH.open); m < toMin(BH.close); m += 15) o.push(hhmm(m)); return o; }
 function bkWeek(n) {
   var t = iso(new Date()), w = n === 0 ? wkStart(t) : addDays(BW, 7 * n);
@@ -465,11 +466,11 @@ function drawBookings() {
   var h = '<div class="card">' + weekBar() + '<div class="row" style="margin-top:8px;gap:4px">';
   for (var i = 0; i < 7; i++) {
     var d = addDays(BW, i), n = BL.filter(function (b) { return b.date === d && b.status !== 'حضر-ملغي'; }).length;
-    h += '<button class="fix' + (d === BD ? '' : ' sec') + '" style="padding:6px 9px" onclick="BD=\'' + d + '\';drawBookings()">' + dayName(d) + ' ' + (+d.slice(8)) + (n ? ' · ' + n : '') + '</button>';
+    h += '<button class="fix' + (d === BD ? '' : ' sec') + '" style="padding:6px 9px" onclick="BD=\'' + d + '\';drawBookings()">' + dayName(d) + ' ' + (+d.slice(8)) + (n ? ' · ' + n : '') + (isOff(d) ? ' · off' : '') + '</button>';
   }
   h += '</div></div>';
   var day = BL.filter(function (b) { return b.date === BD; }), live = day.filter(function (b) { return b.status !== 'حضر-ملغي'; });
-  h += '<div class="card scroll"><h3>' + dayName(BD) + ' ' + fd(BD) + ' <span class="muted">(' + live.length + ' bookings)</span></h3><table><tr><th>Time</th>' +
+  h += '<div class="card scroll"><h3>' + dayName(BD) + ' ' + fd(BD) + ' <span class="muted">(' + live.length + ' bookings)</span>' + (isOff(BD) ? ' <span class="tag r">Day off · no new bookings</span>' : '') + '</h3><table><tr><th>Time</th>' +
     cols.map(function (c) { return '<th>' + esc(c ? tr(c) : 'No specialist') + '</th>'; }).join('') + '</tr>';
   sl.forEach(function (s) {
     h += '<tr><td class="muted" style="white-space:nowrap">' + h12(s) + '</td>';
@@ -480,7 +481,7 @@ function drawBookings() {
         return '<span class="bkx" onclick="event.stopPropagation();openBooking(\'' + esc(x.id) + '\')">' + esc(x.name) + ' · arrived · cancelled</span>';
       }).join('');
       if (b) h += '<td class="bkc ' + (b.status === 'حضر' ? 'done' : 'on') + '" onclick="openBooking(\'' + esc(b.id) + '\')"><b>' + esc(b.name) + '</b><br><span class="muted">' + esc(b.services.map(tr).join(' + ')) + (b.status === 'حضر' ? ' · arrived' : '') + '</span>' + xs + '</td>';
-      else h += BD < t ? '<td>' + xs + '</td>' : '<td class="bkc free" onclick="newBooking(\'' + s + '\',' + ci + ')">' + xs + '+</td>';
+      else h += BD < t || isOff(BD) ? '<td>' + xs + '</td>' : '<td class="bkc free" onclick="newBooking(\'' + s + '\',' + ci + ')">' + xs + '+</td>';
     });
     h += '</tr>';
   });
@@ -552,11 +553,12 @@ function moveSlots() {
   if (!d) return;
   $('mt').innerHTML = '<option value="">Loading...</option>'; $('mt').dataset.k = key;
   call('bookings', T, d, d).then(function (r) {
+    BH = r.hours;
     if ($('mt') === null || $('mt').dataset.k !== key) return;
     var taken = r.list.filter(function (x) { return x.id !== BK0.id && x.spec === s; }).map(function (x) { return x.time; });
     var now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), today = iso(now);
-    var free = slots().filter(function (x) { return taken.indexOf(x) < 0 && (d !== today || toMin(x) > nowMin); });
-    $('mt').innerHTML = free.length ? free.map(function (x) { return '<option value="' + x + '"' + (x === BK0.time ? ' selected' : '') + '>' + h12(x) + '</option>'; }).join('') : '<option value="">No free times this day</option>';
+    var free = isOff(d) ? [] : slots().filter(function (x) { return taken.indexOf(x) < 0 && (d !== today || toMin(x) > nowMin); });
+    $('mt').innerHTML = free.length ? free.map(function (x) { return '<option value="' + x + '"' + (x === BK0.time ? ' selected' : '') + '>' + h12(x) + '</option>'; }).join('') : '<option value="">' + (isOff(d) ? 'Day off. Choose a working day' : 'No free times this day') + '</option>';
   });
 }
 function doMove() {
@@ -663,7 +665,7 @@ function drawLog() {
 }
 function vSettings() {
   call('settings', T).then(function (s) {
-    var h = '<div class="card"><h3>Booking hours</h3><div class="row"><div><label>Opens</label><input id="ho" type="time" step="900" value="' + s.hours.open + '"></div><div><label>Closes</label><input id="hc" type="time" step="900" value="' + s.hours.close + '"></div><button id="hb2" style="align-self:flex-end" onclick="saveHours()">Save</button></div><p class="muted">Bookings are made in 15-minute slots between these times.</p></div>' +
+    var h = '<div class="card"><h3>Working days and hours</h3><div class="row"><div><label>Opens</label><input id="ho" type="time" step="900" value="' + s.hours.open + '"></div><div><label>Closes</label><input id="hc" type="time" step="900" value="' + s.hours.close + '"></div><button id="hb2" style="align-self:flex-end" onclick="saveHours()">Save</button></div><label>Working days</label><div>' + [6, 0, 1, 2, 3, 4, 5].map(function (d) { return '<label style="font-weight:normal;display:inline-block;margin-right:16px"><input type="checkbox" style="width:auto" id="wd' + d + '"' + (!s.hours.days || s.hours.days.indexOf(d) >= 0 ? ' checked' : '') + '> ' + DN[d] + '</label>'; }).join('') + '</div><p class="muted">Bookings are made in 15-minute slots between these times, on the ticked days only. Bookings already made on a day you untick stay as they are.</p></div>' +
       '<div class="card"><h3>Prices</h3>' + s.services.map(function (x, i) {
       return '<div class="svc"><span>' + esc(tr(x.name)) + '</span><input type="number" id="pr' + i + '" value="' + x.price + '"><button class="sec" onclick="savePrice(' + i + ',this)">Save</button></div>';
     }).join('') + '</div><div class="card"><h3>Users</h3><table><tr><th>Name</th><th>Role</th><th>Password</th><th></th></tr>' + s.users.map(function (u, i) {
@@ -673,7 +675,10 @@ function vSettings() {
     $('main').innerHTML = h; window._S = s;
   });
 }
-function saveHours() { busy($('hb2'), true); call('saveHours', T, $('ho').value, $('hc').value).then(function () { busy($('hb2'), false); toast('Booking hours saved'); }, function () { busy($('hb2'), false); }); }
+function saveHours() {
+  var ds = [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return $('wd' + d).checked; });
+  if (!ds.length) return toast('Choose at least one working day', true);
+  busy($('hb2'), true); call('saveHours', T, $('ho').value, $('hc').value, ds.join(',')).then(function () { busy($('hb2'), false); toast('Working days and hours saved'); }, function () { busy($('hb2'), false); }); }
 function savePrice(i, btn) {
   busy(btn, true);
   call('savePrice', T, _S.services[i].name, $('pr' + i).value).then(function () { busy(btn, false); B.services[i].price = Number($('pr' + i).value); toast('Price saved'); }, function () { busy(btn, false); });
