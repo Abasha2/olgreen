@@ -78,7 +78,7 @@ var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_passwor
   createVisit: ['create_visit', 'p_token', 'v'], cancelVisit: ['cancel_visit', 'p_token', 'p_order', 'p_reason'], todayList: ['today_list', 'p_token'],
   patientFile: ['patient_file', 'p_token', 'p_pid'], saveClinical: ['save_clinical', 'p_token', 'c'], clients: ['clients', 'p_token'], inactive: ['inactive_clients', 'p_token'],
   collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
-  handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
+  handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'], handDetail: ['handover_detail', 'p_token', 'p_id'],
   bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
   saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], saveAccess: ['save_access', 'p_token', 'p_on', 'p_from', 'p_to'], report: ['report', 'p_token', 'p_from', 'p_to'], reportCases: ['report_cases', 'p_token', 'p_from', 'p_to', 'p_spec'], settings: ['get_settings', 'p_token'],
   savePrice: ['save_price', 'p_token', 'p_name', 'p_price'], addUser: ['add_user', 'p_token', 'p_name', 'p_role'], removeUser: ['remove_user', 'p_token', 'p_name'],
@@ -418,6 +418,27 @@ function saveVisit() {
 }
 
 /* ---------- drawer ---------- */
+function openHand(id) {
+  openModal('<p class="muted">Loading...</p>');
+  call('handDetail', T, id).then(function (d) {
+    var tb = function (rows, col) {
+      if (!rows.length) return '<p class="muted">Nothing recorded</p>';
+      var t = 0, h = '<div class="scroll"><table><tr><th>Time</th><th>Type</th><th>Description</th><th>Payment</th><th>Amount</th><th>User</th></tr>';
+      rows.forEach(function (r) { t += Number(r[col]); h += '<tr><td style="white-space:nowrap">' + esc(r.time) + '</td><td>' + esc(tr(r.type)) + '</td><td>' + esc(trText(r.desc)) + '</td><td>' + esc(tr(r.method)) + '</td><td>' + money(r[col]) + '</td><td>' + esc(tr(r.user)) + '</td></tr>'; });
+      return h + '<tr><td colspan="4"><b>Total</b></td><td><b>' + money(t) + '</b></td><td></td></tr></table></div>';
+    };
+    var cash = function (r) { return r.method === 'كاش'; };
+    var inC = d.moves.filter(function (r) { return Number(r.inn) > 0 && cash(r); }), inO = d.moves.filter(function (r) { return Number(r.inn) > 0 && !cash(r); }),
+      out = d.moves.filter(function (r) { return Number(r.out) > 0; });
+    openModal('<h3>Handover ' + esc(d.id) + '</h3><p class="muted">' + esc(fd(d.date)) + ' ' + esc(d.time) + ' · from ' + esc(tr(d.from)) + ' · ' + esc(tr(d.status)) + (d.by ? ' by ' + esc(tr(d.by)) : '') + '</p>' +
+      '<table><tr><td>Cash in (after refunds)</td><td>' + money(d.cashIn) + '</td></tr><tr><td>Expenses</td><td>− ' + money(d.exp) + '</td></tr><tr><td><b>Expected in the drawer</b></td><td><b>' + money(d.expected) + '</b></td></tr><tr><td>Handed over</td><td>' + money(d.actual) + '</td></tr><tr><td>Difference</td><td>' + (Number(d.diff) ? '<span class="tag r">' + money(d.diff) + '</span>' : '-') + '</td></tr></table>' +
+      (d.note ? '<p><b>Note:</b> ' + esc(d.note) + '</p>' : '') +
+      '<h3 style="margin-top:14px">Cash that came in</h3>' + tb(inC, 'inn') +
+      '<h3 style="margin-top:14px">Money that went out</h3>' + tb(out, 'out') +
+      (inO.length ? '<h3 style="margin-top:14px">Transfers (not in the drawer)</h3>' + tb(inO, 'inn') : '') +
+      '<p><button class="sec" onclick="closeModal()">Close</button></p>');
+  }, closeModal);
+}
 function movesTable(m) {
   var h = '<div class="scroll"><table><tr><th>Date</th><th>Type</th><th>Description</th><th>Payment</th><th>In</th><th>Out</th><th>User</th></tr>';
   m.forEach(function (r) { h += '<tr><td>' + esc(fd(r.date)) + '</td><td>' + esc(tr(r.type)) + '</td><td>' + esc(trText(r.desc)) + '</td><td>' + esc(tr(r.method)) + '</td><td>' + (r.inn ? money(r.inn) : '') + '</td><td>' + (r.out ? money(r.out) : '') + '</td><td>' + esc(tr(r.user)) + '</td></tr>'; });
@@ -426,8 +447,8 @@ function movesTable(m) {
 function handsTable(l, admin) {
   var h = '<div class="scroll"><table><tr><th>No.</th><th>Date</th><th>From</th><th>Cash in</th><th>Expenses</th><th>Expected</th><th>Handed over</th><th>Difference</th><th>Status</th>' + (admin ? '<th></th>' : '') + '</tr>';
   l.forEach(function (x) {
-    h += '<tr><td>' + esc(x.id) + '</td><td>' + esc(fd(x.date)) + '</td><td>' + esc(tr(x.from)) + '</td><td>' + (x.cashIn === '' ? '' : money(x.cashIn)) + '</td><td>' + (x.exp === '' ? '' : money(x.exp)) + '</td><td>' + money(x.expected) + '</td><td>' + money(x.actual) + '</td><td>' + (x.diff ? '<span class="tag r">' + money(x.diff) + '</span>' : '-') + '</td><td>' + esc(tr(x.status)) + (x.note ? '<br><span class="muted">' + esc(x.note) + '</span>' : '') + '</td>' +
-      (admin ? '<td>' + (x.status !== 'تم الاستلام' ? '<button onclick="confirmHand(\'' + esc(x.id) + '\',this)">Received</button>' : '') + '</td>' : '') + '</tr>';
+    h += '<tr' + (admin ? ' class="pick" onclick="openHand(\'' + esc(x.id) + '\')"' : '') + '><td>' + (admin ? '<b>' + esc(x.id) + '</b>' : esc(x.id)) + '</td><td>' + esc(fd(x.date)) + '</td><td>' + esc(tr(x.from)) + '</td><td>' + (x.cashIn === '' ? '' : money(x.cashIn)) + '</td><td>' + (x.exp === '' ? '' : money(x.exp)) + '</td><td>' + money(x.expected) + '</td><td>' + money(x.actual) + '</td><td>' + (x.diff ? '<span class="tag r">' + money(x.diff) + '</span>' : '-') + '</td><td>' + esc(tr(x.status)) + (x.note ? '<br><span class="muted">' + esc(x.note) + '</span>' : '') + '</td>' +
+      (admin ? '<td>' + (x.status !== 'تم الاستلام' ? '<button onclick="event.stopPropagation();confirmHand(\'' + esc(x.id) + '\',this)">Received</button>' : '') + '</td>' : '') + '</tr>';
   });
   return h + '</table></div>';
 }
