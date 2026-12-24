@@ -268,11 +268,19 @@ function drawClients() {
   });
   $('ct').innerHTML = h + '</table>';
 }
+var INA = [];
 function vInactive() {
   call('inactive', T).then(function (l) {
-    $('main').innerHTML = '<div class="card"><h3>Clients who stopped coming (' + l.length + ')</h3><p class="muted">Last visit over 30 days ago, most recent first.</p><div class="scroll">' +
-      (l.length ? '<table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + l.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No clients in this list</p>') + '</div></div>';
+    INA = l;
+    $('main').innerHTML = '<div class="card"><h3>Clients who stopped coming (' + l.length + ')</h3><p class="muted">Last visit over 30 days ago, most recent first.</p>' +
+      '<input id="iq" placeholder="Search by name or phone" oninput="drawInactive()"><p class="muted" id="ic"></p><div class="scroll" id="it"></div></div>';
+    drawInactive();
   });
+}
+function drawInactive() {
+  var q = $('iq').value.trim().toLowerCase(), l = INA.filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.phone).indexOf(q) >= 0; });
+  $('ic').textContent = q ? l.length + ' of ' + INA.length : '';
+  $('it').innerHTML = l.length ? '<table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + l.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No clients found</p>';
 }
 function openFile(pid) {
   openModal('<p class="muted">Loading...</p>');
