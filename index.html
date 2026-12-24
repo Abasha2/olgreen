@@ -638,13 +638,23 @@ function casesCard(obj) {
   var keys = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
   return '<div class="card"><h3>Cases per specialist</h3><table><tr><th>Specialist</th><th>Cases</th></tr>' + keys.map(function (k) { return '<tr class="pick" onclick="showCases(' + specIdx(k) + ')"><td><b>' + esc(tr(k)) + '</b></td><td>' + obj[k] + '</td></tr>'; }).join('') + '</table><p class="muted">Click a name to see the cases.</p></div>';
 }
+var RCL = [];
 function showCases(i) {
   var p = RSP[i];
   openModal('<p class="muted">Loading...</p>');
   call('reportCases', T, RRG[0], RRG[1], p).then(function (l) {
-    openModal('<h3>' + esc(tr(p)) + ': ' + l.length + ' cases</h3><p class="muted">' + fd(RRG[0]) + ' to ' + fd(RRG[1]) + '</p><div class="scroll"><table><tr><th>Date</th><th>Client</th><th>Services</th></tr>' +
-      l.map(function (c) { return '<tr><td style="white-space:nowrap">' + esc(fd(c.date)) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.services.map(tr).join(' + ')) + '</td></tr>'; }).join('') + '</table></div><p><button class="sec" onclick="closeModal()">Close</button></p>');
+    RCL = l;
+    openModal('<h3>' + esc(tr(p)) + ': ' + l.length + ' cases</h3><p class="muted">' + fd(RRG[0]) + ' to ' + fd(RRG[1]) + ' · click a case to open it</p><div class="scroll"><table><tr><th>Date</th><th>Client</th><th>Services</th></tr>' +
+      l.map(function (c, j) { return '<tr class="pick" onclick="showCase(' + i + ',' + j + ')"><td style="white-space:nowrap">' + esc(fd(c.date)) + '</td><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.services.map(tr).join(' + ')) + '</td></tr>'; }).join('') + '</table></div><p><button class="sec" onclick="closeModal()">Close</button></p>');
   }, closeModal);
+}
+function showCase(i, j) {
+  var c = RCL[j], back = '<p class="row"><button class="sec" onclick="showCases(' + i + ')">Back to the list</button><button class="sec" onclick="closeModal()">Close</button></p>';
+  var top = '<div class="card" style="border-color:var(--g)"><h3>This case: ' + esc(fd(c.date)) + ' · ' + esc(tr(RSP[i])) + '</h3><div class="scroll"><table><tr><th>Service</th><th>Weight</th><th>Diet</th><th>Notes</th><th>New meds</th></tr>' +
+    c.rows.map(function (v) { return '<tr><td>' + esc(tr(v.service)) + '</td><td>' + esc(v.weight) + '</td><td>' + esc(v.diet) + '</td><td style="white-space:pre-wrap">' + esc(v.notes) + '</td><td style="white-space:pre-wrap">' + esc(v.meds) + '</td></tr>'; }).join('') + '</table></div></div>';
+  if (!c.pid) return openModal(top + '<p class="muted">' + esc(c.name) + ' has no client file.</p>' + back);
+  openModal('<p class="muted">Loading...</p>');
+  call('patientFile', T, c.pid).then(function (f) { openModal(top + fileHtml(f) + back); }, function () { openModal(top + back); });
 }
 function runReport() {
   busy($('rb'), true); $('rep').innerHTML = '<p class="muted">Calculating...</p>';
