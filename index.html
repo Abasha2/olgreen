@@ -80,7 +80,7 @@ var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_passwor
   collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
   handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
   bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
-  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], saveAccess: ['save_access', 'p_token', 'p_on', 'p_from', 'p_to'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
+  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], saveAccess: ['save_access', 'p_token', 'p_on', 'p_from', 'p_to'], report: ['report', 'p_token', 'p_from', 'p_to'], reportCases: ['report_cases', 'p_token', 'p_from', 'p_to', 'p_spec'], settings: ['get_settings', 'p_token'],
   savePrice: ['save_price', 'p_token', 'p_name', 'p_price'], addUser: ['add_user', 'p_token', 'p_name', 'p_role'], removeUser: ['remove_user', 'p_token', 'p_name'],
   resetPassword: ['reset_password', 'p_token', 'p_name'], activityLog: ['activity_log_list', 'p_token', 'p_from', 'p_to']};
 function call(fn) {
@@ -632,19 +632,33 @@ function kv(title, obj, fmt, h1, h2) {
   var keys = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
   return '<div class="card"><h3>' + title + '</h3><table><tr><th>' + h1 + '</th><th>' + h2 + '</th></tr>' + keys.map(function (k) { return '<tr><td>' + esc(tr(k)) + '</td><td>' + fmt(obj[k]) + '</td></tr>'; }).join('') + '</table></div>';
 }
+var RSP = [], RRG = [];
+function specIdx(p) { var i = RSP.indexOf(p); if (i < 0) { RSP.push(p); i = RSP.length - 1; } return i; }
+function casesCard(obj) {
+  var keys = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
+  return '<div class="card"><h3>Cases per specialist</h3><table><tr><th>Specialist</th><th>Cases</th></tr>' + keys.map(function (k) { return '<tr class="pick" onclick="showCases(' + specIdx(k) + ')"><td><b>' + esc(tr(k)) + '</b></td><td>' + obj[k] + '</td></tr>'; }).join('') + '</table><p class="muted">Click a name to see the cases.</p></div>';
+}
+function showCases(i) {
+  var p = RSP[i];
+  openModal('<p class="muted">Loading...</p>');
+  call('reportCases', T, RRG[0], RRG[1], p).then(function (l) {
+    openModal('<h3>' + esc(tr(p)) + ': ' + l.length + ' cases</h3><p class="muted">' + fd(RRG[0]) + ' to ' + fd(RRG[1]) + '</p><div class="scroll"><table><tr><th>Date</th><th>Client</th><th>Services</th></tr>' +
+      l.map(function (c) { return '<tr><td style="white-space:nowrap">' + esc(fd(c.date)) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.services.map(tr).join(' + ')) + '</td></tr>'; }).join('') + '</table></div><p><button class="sec" onclick="closeModal()">Close</button></p>');
+  }, closeModal);
+}
 function runReport() {
   busy($('rb'), true); $('rep').innerHTML = '<p class="muted">Calculating...</p>';
   call('report', T, $('rf').value, $('rt').value).then(function (r) {
     busy($('rb'), false);
     var days = {}; Object.keys(r.byDay).sort().reverse().forEach(function (d) { days[d] = r.byDay[d]; });
-    var plain = function (x) { return x; };
+    RSP = []; RRG = [$('rf').value, $('rt').value];
     var sv = Object.keys(r.svc).sort(function (a, b) { return r.svc[b] - r.svc[a]; }), sp = Object.keys(r.specSvc).sort();
     var mx = '<div class="card scroll"><h3>Services per specialist</h3><table><tr><th>Specialist</th>' + sv.map(function (s) { return '<th>' + esc(tr(s)) + '</th>'; }).join('') + '<th>Total</th></tr>' +
-      sp.map(function (p) { var t = 0; return '<tr><td>' + esc(tr(p)) + '</td>' + sv.map(function (s) { var n = r.specSvc[p][s] || 0; t += n; return '<td>' + n + '</td>'; }).join('') + '<td><b>' + t + '</b></td></tr>'; }).join('') + '</table></div>';
+      sp.map(function (p) { var t = 0; return '<tr class="pick" onclick="showCases(' + specIdx(p) + ')"><td><b>' + esc(tr(p)) + '</b></td>' + sv.map(function (s) { var n = r.specSvc[p][s] || 0; t += n; return '<td>' + n + '</td>'; }).join('') + '<td><b>' + t + '</b></td></tr>'; }).join('') + '</table></div>';
     var h = '<div class="row"><div class="card"><h3>Revenue</h3><span class="big">' + money(r.paid) + '</span></div>' +
       sv.map(function (s) { return '<div class="card"><h3>' + esc(tr(s)) + '</h3><span class="big">' + r.svc[s] + '</span></div>'; }).join('') + '</div>' + mx +
       '<div class="row">' + kv('Revenue by service', r.byService, money, 'Service', 'Amount') + kv('Revenue by payment method', r.byMethod, money, 'Method', 'Amount') + '</div>' +
-      '<div class="row">' + kv('Revenue by specialist', r.bySpec, money, 'Specialist', 'Amount') + kv('Cases per specialist', r.cases, plain, 'Specialist', 'Cases') + '</div>' +
+      '<div class="row">' + kv('Revenue by specialist', r.bySpec, money, 'Specialist', 'Amount') + casesCard(r.cases) + '</div>' +
       '<div class="card"><h3>Revenue by day</h3><table><tr><th>Day</th><th>Amount</th></tr>' + Object.keys(days).map(function (d) { return '<tr><td>' + fd(d) + '</td><td>' + money(days[d]) + '</td></tr>'; }).join('') + '</table></div>' +
       '<div class="card scroll"><h3>Clients who stopped coming (last visit over 30 days ago)</h3><table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + r.inactive.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table></div>';
     $('rep').innerHTML = h;
