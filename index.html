@@ -140,7 +140,7 @@ function start() {
     B = b; U = b.user;
     $('who').textContent = tr(U.name) + ' · ' + tr(U.role); $('out').style.display = '';
     var tabs = U.role === 'أخصائي' ? [['today', 'My cases'], ['schedule', 'My schedule'], ['clients', 'Clients']] :
-      [['today', 'Today'], ['bookings', 'Bookings'], ['newVisit', 'New visit'], ['clients', 'Clients'], ['drawer', 'Drawer & handover']];
+      [['today', 'Today'], ['bookings', 'Bookings'], ['newVisit', 'New visit'], ['clients', 'Clients'], ['inactive', 'Stopped coming'], ['drawer', 'Drawer & handover']];
     if (U.role === 'أدمن') tabs = tabs.concat([['treasury', 'Safe'], ['reports', 'Reports'], ['log', 'Activity Log'], ['settings', 'Settings']]);
     $('nav').innerHTML = tabs.map(function (t) { return '<button id="t_' + t[0] + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('');
     $('nav').style.display = 'flex';
@@ -151,7 +151,7 @@ function go(v) {
   VIEW = v; if (v !== 'newVisit') BK = null;
   [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.className = b.id === 't_' + v ? 'on' : ''; });
   $('main').innerHTML = '<p class="muted">Loading...</p>';
-  ({today: vToday, bookings: function () { vBookings(); }, schedule: vSchedule, newVisit: vNewVisit, clients: vClients, drawer: vDrawer, treasury: vTreasury, reports: vReports, log: vLog, settings: vSettings})[v]();
+  ({today: vToday, bookings: function () { vBookings(); }, schedule: vSchedule, newVisit: vNewVisit, clients: vClients, inactive: vInactive, drawer: vDrawer, treasury: vTreasury, reports: vReports, log: vLog, settings: vSettings})[v]();
 }
 
 /* ---------- today ---------- */
@@ -249,8 +249,7 @@ function vClients() {
     CL = l;
     $('main').innerHTML = '<div class="card"><h3>Clients (' + l.length + ')</h3><div class="row"><input id="cq" placeholder="Search by name or phone" oninput="drawClients()">' +
       '<select id="cs" class="fix" style="width:auto" onchange="drawClients()"><option value="last">Most recent visit</option><option value="visits">Most visits</option>' + (U.role === 'أخصائي' ? '' : '<option value="paid">Paid most</option>') + '<option value="name">By name</option></select></div>' +
-      '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>' +
-      (U.role === 'أخصائي' ? '' : '<div class="card"><h3>Clients who stopped coming (last visit over 30 days ago)</h3><p><button class="sec" id="ib" onclick="showInactive()">Show list</button></p><div class="scroll" id="il"></div></div>');
+      '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>';
     drawClients();
   });
 }
@@ -269,12 +268,11 @@ function drawClients() {
   });
   $('ct').innerHTML = h + '</table>';
 }
-function showInactive() {
-  busy($('ib'), true);
+function vInactive() {
   call('inactive', T).then(function (l) {
-    busy($('ib'), false);
-    $('il').innerHTML = l.length ? '<table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + l.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No clients in this list</p>';
-  }, function () { busy($('ib'), false); });
+    $('main').innerHTML = '<div class="card"><h3>Clients who stopped coming (' + l.length + ')</h3><p class="muted">Last visit over 30 days ago, most recent first.</p><div class="scroll">' +
+      (l.length ? '<table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + l.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No clients in this list</p>') + '</div></div>';
+  });
 }
 function openFile(pid) {
   openModal('<p class="muted">Loading...</p>');
