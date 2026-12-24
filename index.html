@@ -80,7 +80,7 @@ var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_passwor
   collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
   handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
   bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
-  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
+  saveHours: ['save_hours', 'p_token', 'p_open', 'p_close', 'p_days'], saveAccess: ['save_access', 'p_token', 'p_on', 'p_from', 'p_to'], report: ['report', 'p_token', 'p_from', 'p_to'], settings: ['get_settings', 'p_token'],
   savePrice: ['save_price', 'p_token', 'p_name', 'p_price'], addUser: ['add_user', 'p_token', 'p_name', 'p_role'], removeUser: ['remove_user', 'p_token', 'p_name'],
   resetPassword: ['reset_password', 'p_token', 'p_name'], activityLog: ['activity_log_list', 'p_token', 'p_from', 'p_to']};
 function call(fn) {
@@ -88,7 +88,8 @@ function call(fn) {
   for (var i = 1; i < d.length; i++) { var a = args[i - 1]; body[d[i]] = a === undefined ? null : (typeof a === 'number' && /^p_(amount|actual|price)$/.test(d[i]) ? String(a) : a); }
   var fail = function (m) {
     m = String(m || 'Something went wrong. Check the internet and try again').replace(/^Error:\s*/, '');
-    if (m.indexOf('SESSION') >= 0) { T = null; save(null); showLogin(); toast('Please log in again', true); }
+    if (m.indexOf('CLOSED ') === 0) { m = m.slice(7); T = null; save(null); showLogin(); toast(m, true); }
+    else if (m.indexOf('SESSION') >= 0) { T = null; save(null); showLogin(); toast('Please log in again', true); }
     else toast(m, true);
     throw new Error(m);
   };
@@ -682,6 +683,7 @@ function drawLog() {
 function vSettings() {
   call('settings', T).then(function (s) {
     var h = '<div class="card"><h3>Working days and hours</h3><div class="row"><div><label>Opens</label><input id="ho" type="time" step="900" value="' + s.hours.open + '"></div><div><label>Closes</label><input id="hc" type="time" step="900" value="' + s.hours.close + '"></div><button id="hb2" style="align-self:flex-end" onclick="saveHours()">Save</button></div><label>Working days</label><div>' + [6, 0, 1, 2, 3, 4, 5].map(function (d) { return '<label style="font-weight:normal;display:inline-block;margin-right:16px"><input type="checkbox" style="width:auto" id="wd' + d + '"' + (!s.hours.days || s.hours.days.indexOf(d) >= 0 ? ' checked' : '') + '> ' + DN[d] + '</label>'; }).join('') + '</div><p class="muted">Bookings are made in 15-minute slots between these times, on the ticked days only. Bookings already made on a day you untick stay as they are.</p></div>' +
+      '<div class="card"><h3>System access hours</h3><label style="font-weight:normal"><input type="checkbox" style="width:auto" id="ao"' + (s.access.on ? ' checked' : '') + '> Close the system outside these hours</label><div class="row"><div><label>Open from</label><input id="af" type="time" value="' + s.access.from + '"></div><div><label>Until</label><input id="at" type="time" value="' + s.access.to + '"></div><button id="ab" style="align-self:flex-end" onclick="saveAccess()">Save</button></div><p class="muted">Outside these hours, and on days that are not working days, Reception and Specialists cannot log in and anyone already inside is signed out. Admins can always log in. Leave time after closing for the shift handover.</p></div>' +
       '<div class="card"><h3>Prices</h3>' + s.services.map(function (x, i) {
       return '<div class="svc"><span>' + esc(tr(x.name)) + '</span><input type="number" id="pr' + i + '" value="' + x.price + '"><button class="sec" onclick="savePrice(' + i + ',this)">Save</button></div>';
     }).join('') + '</div><div class="card"><h3>Users</h3><table><tr><th>Name</th><th>Role</th><th>Password</th><th></th></tr>' + s.users.map(function (u, i) {
@@ -695,6 +697,8 @@ function saveHours() {
   var ds = [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return $('wd' + d).checked; });
   if (!ds.length) return toast('Choose at least one working day', true);
   busy($('hb2'), true); call('saveHours', T, $('ho').value, $('hc').value, ds.join(',')).then(function () { busy($('hb2'), false); toast('Working days and hours saved'); }, function () { busy($('hb2'), false); }); }
+function saveAccess() {
+  busy($('ab'), true); call('saveAccess', T, $('ao').checked, $('af').value, $('at').value).then(function () { busy($('ab'), false); toast($('ao').checked ? 'Access hours saved' : 'Access hours turned off'); }, function () { busy($('ab'), false); }); }
 function savePrice(i, btn) {
   busy(btn, true);
   call('savePrice', T, _S.services[i].name, $('pr' + i).value).then(function () { busy(btn, false); B.services[i].price = Number($('pr' + i).value); toast('Price saved'); }, function () { busy(btn, false); });
