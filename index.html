@@ -64,7 +64,7 @@ var T = null, U = null, B = null, VIEW = '';
 var $ = function (id) { return document.getElementById(id); };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function money(n) { return Number(n || 0).toLocaleString('en-US') + ' EGP'; }
-var TR = {'كشف': 'Consultation', 'متابعة': 'Follow-up', 'زيارة مركز': 'Center Visit', 'كاش': 'Cash', 'تحويل': 'Transfer', 'دفع في المكان': 'Paid at clinic',
+var TR = {'كشف': 'Consultation', 'متابعة': 'Follow-up', 'زيارة مركز': 'Center Visit', 'كاش': 'Cash', 'تحويل': 'Transfer', 'تحويل + كاش': 'Cash + Transfer', 'دفع في المكان': 'Paid at clinic',
   'آجل': 'Pay later', 'مدفوع': 'Paid', 'غير مدفوع': 'Unpaid', 'مستني': 'Waiting', 'خلص': 'Done', 'أدمن': 'Admin', 'استقبال': 'Reception', 'أخصائي': 'Specialist',
   'إيراد': 'Revenue', 'تحصيل آجل': 'Collected (pay later)', 'مصروف': 'Expense', 'مستني التأكيد': 'Awaiting confirmation', 'إلغاء': 'Visit removed (refund)', 'تم الاستلام': 'Received',
   'غير محدد': 'Unassigned', 'حضر': 'Attended', 'حضر-ملغي': 'Arrived · cancelled', 'محجوز': 'Booked', 'ملغي': 'Cancelled', 'مؤكد': 'Confirmed', 'خزنة': 'Safe'};
@@ -365,7 +365,8 @@ function vNewVisit() {
     }).join('') + '<p>Total: <span class="big" id="tot">0 EGP</span></p></div>' +
     '<div class="card"><h3>3. Specialist and payment</h3><div class="row"><div><label>Specialist</label><select id="vs"><option value="">None</option>' +
     B.specialists.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>Payment</label><select id="vp"><option value="">Choose...</option><option value="كاش">Cash</option><option value="تحويل">Transfer</option></select></div></div>' +
+    '<div><label>Payment</label><select id="vp" onchange="splitUi()"><option value="">Choose...</option><option value="كاش">Cash</option><option value="تحويل">Transfer</option><option value="تقسيم">Split: part cash, part transfer</option></select></div></div>' +
+    '<div id="spl" class="row" style="display:none"><div><label>Cash part</label><input id="vc" type="number" min="0" oninput="splitUi()"></div><div><label>Transfer part</label><p id="vt" class="big" style="margin:6px 0">-</p></div></div>' +
     '<p><button id="vb" onclick="saveVisit()" style="width:100%">Save visit</button></p></div>';
   if (BK) {
     $('main').insertAdjacentHTML('afterbegin', '<div class="card" style="border-color:var(--g)"><div class="row"><div>From booking: <b>' + esc(BK.name) + '</b> at ' + h12(BK.time) + (BK.spec ? ' with ' + esc(BK.spec) : '') + '</div><button class="sec" onclick="BK=null;vNewVisit()">Clear</button></div></div>');
@@ -404,14 +405,27 @@ function chosen() {
   B.services.forEach(function (s, i) { if ($('sc' + i).checked) out.push({name: s.name, price: Number($('sp' + i).value || 0)}); });
   return out;
 }
-function total() { $('tot').textContent = money(chosen().reduce(function (a, s) { return a + s.price; }, 0)); }
+function sumChosen() { return chosen().reduce(function (a, s) { return a + s.price; }, 0); }
+function total() { $('tot').textContent = money(sumChosen()); if ($('vp')) splitUi(); }
+function splitUi() {
+  var on = $('vp').value === 'تقسيم'; $('spl').style.display = on ? '' : 'none';
+  if (!on) return;
+  var t = sumChosen(), c = Number($('vc').value || 0);
+  $('vt').textContent = $('vc').value === '' ? '-' : (c > 0 && c < t ? money(t - c) : 'Cash part must be between 0 and ' + money(t));
+}
 function saveVisit() {
   var sv = chosen();
   if (!SEL) return toast('Choose a client', true);
   if (!sv.length) return toast('Choose a service', true);
   if (!$('vp').value) return toast('Choose a payment method', true);
+  var o = {pid: SEL[0], services: sv, specialist: $('vs').value, pay: $('vp').value, booking: BK ? BK.id : ''};
+  if (o.pay === 'تقسيم') {
+    var c = Number($('vc').value || 0), t = sumChosen();
+    if (!(c > 0 && c < t)) return toast('Enter the cash part: more than 0 and less than ' + money(t), true);
+    o.cash = String(c);
+  }
   busy($('vb'), true);
-  call('createVisit', T, {pid: SEL[0], services: sv, specialist: $('vs').value, pay: $('vp').value, booking: BK ? BK.id : ''}).then(function (r) {
+  call('createVisit', T, o).then(function (r) {
     BK = null;
     toast('Saved. Order ' + r.order + ' for ' + money(r.total)); go('today');
   }, function () { busy($('vb'), false); });
