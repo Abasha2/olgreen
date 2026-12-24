@@ -194,7 +194,7 @@ function doRemove(order) {
 function fileHtml(f, order) {
   var h = '<h3>' + esc(f.name) + '</h3><p class="muted">' +
     [f.phone, f.email, f.first && 'First visit ' + fd(f.first), f.dob && 'Born ' + fd(f.dob), f.height && 'Height ' + f.height, f.w0 && 'Starting weight ' + f.w0, f.blood && 'Blood type ' + f.blood, f.occupation].filter(Boolean).map(esc).join(' · ') + '</p>' +
-    '<p><span class="tag">' + f.visits.length + ' visits</span>' + (U.role === 'أخصائي' ? '' : ' <span class="tag">Paid ' + money(f.paid) + '</span>') + '</p>' +
+    '<p><span class="tag">' + f.visits.length + ' visits</span>' + (U.role !== 'أدمن' ? '' : ' <span class="tag">Paid ' + money(f.paid) + '</span>') + '</p>' +
     (f.history ? '<p><b>History:</b> ' + esc(f.history) + '</p>' : '') +
     '<p><b>Medications & vitamins:</b> ' + (f.meds && f.meds !== '—' ? '<span style="white-space:pre-wrap">' + esc(f.meds) + '</span>' + (f.medsDate ? ' <span class="muted">(updated ' + esc(fd(f.medsDate)) + ')</span>' : '') : '<span class="muted">None recorded</span>') + '</p>' + (f.cravings ? '<p><b>Cravings:</b> ' + esc(f.cravings) + '</p>' : '') +
     (!B.att ? '' : '<h3 style="margin-top:14px">Attachments</h3><div id="attl">' + (f.attachments || []).map(attRow).join('') + '</div>' +
@@ -248,7 +248,7 @@ function vClients() {
   call('clients', T).then(function (l) {
     CL = l;
     $('main').innerHTML = '<div class="card"><h3>Clients (' + l.length + ')</h3><div class="row"><input id="cq" placeholder="Search by name or phone" oninput="drawClients()">' +
-      '<select id="cs" class="fix" style="width:auto" onchange="drawClients()"><option value="last">Most recent visit</option><option value="visits">Most visits</option>' + (U.role === 'أخصائي' ? '' : '<option value="paid">Paid most</option>') + '<option value="name">By name</option></select></div>' +
+      '<select id="cs" class="fix" style="width:auto" onchange="drawClients()"><option value="last">Most recent visit</option><option value="visits">Most visits</option>' + (U.role !== 'أدمن' ? '' : '<option value="paid">Paid most</option>') + '<option value="name">By name</option></select></div>' +
       '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>';
     drawClients();
   });
@@ -262,9 +262,9 @@ function drawClients() {
   var k = {last: 4, visits: 3, paid: 5, unpaid: 6}[s];
   l.sort(function (a, b) { return s === 'name' ? a[1].localeCompare(b[1]) : (b[k] > a[k] ? 1 : b[k] < a[k] ? -1 : 0); });
   $('cc').textContent = l.length + ' clients' + (l.length > 200 ? ' (showing the first 200, use search)' : '');
-  var h = '<table><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Last visit</th>' + (U.role === 'أخصائي' ? '' : '<th>Paid</th>') + '</tr>';
+  var h = '<table><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Last visit</th>' + (U.role !== 'أدمن' ? '' : '<th>Paid</th>') + '</tr>';
   l.slice(0, 200).forEach(function (p) {
-    h += '<tr class="pick" onclick="openFile(\'' + esc(p[0]) + '\')"><td><b>' + esc(p[1]) + '</b></td><td>' + esc(p[2]) + '</td><td>' + p[3] + '</td><td>' + esc(fd(p[4])) + '</td>' + (U.role === 'أخصائي' ? '' : '<td>' + money(p[5]) + '</td>') + '</tr>';
+    h += '<tr class="pick" onclick="openFile(\'' + esc(p[0]) + '\')"><td><b>' + esc(p[1]) + '</b></td><td>' + esc(p[2]) + '</td><td>' + p[3] + '</td><td>' + esc(fd(p[4])) + '</td>' + (U.role !== 'أدمن' ? '' : '<td>' + money(p[5]) + '</td>') + '</tr>';
   });
   $('ct').innerHTML = h + '</table>';
 }
