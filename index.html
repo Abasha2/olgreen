@@ -76,7 +76,7 @@ var API = 'https://woxehwctdtkbllranmwb.supabase.co/rest/v1/rpc/', KEY = 'sb_pub
 var RPC = {login: ['login', 'p_name', 'p_pw'], setNewPassword: ['set_new_password', 'p_name', 'p_code', 'p_pw'], logout: ['logout', 'p_token'],
   bootstrap: ['bootstrap', 'p_token'], deleteClient: ['delete_client', 'p_token', 'p_pid'], addPatient: ['add_patient', 'p_token', 'p'],
   createVisit: ['create_visit', 'p_token', 'v'], cancelVisit: ['cancel_visit', 'p_token', 'p_order', 'p_reason'], todayList: ['today_list', 'p_token'],
-  patientFile: ['patient_file', 'p_token', 'p_pid'], saveClinical: ['save_clinical', 'p_token', 'c'], clients: ['clients', 'p_token'],
+  patientFile: ['patient_file', 'p_token', 'p_pid'], saveClinical: ['save_clinical', 'p_token', 'c'], clients: ['clients', 'p_token'], inactive: ['inactive_clients', 'p_token'],
   collect: ['collect', 'p_token', 'p_order', 'p_method'], drawer: ['drawer', 'p_token'], addExpense: ['add_expense', 'p_token', 'p_desc', 'p_amount', 'p_where'],
   handover: ['handover', 'p_token', 'p_actual', 'p_note'], confirmHandover: ['confirm_handover', 'p_token', 'p_id'], treasury: ['treasury', 'p_token'],
   bookings: ['bookings', 'p_token', 'p_from', 'p_to'], saveBooking: ['save_booking', 'p_token', 'b'], cancelBooking: ['cancel_booking', 'p_token', 'p_id', 'p_reason'],
@@ -249,7 +249,8 @@ function vClients() {
     CL = l;
     $('main').innerHTML = '<div class="card"><h3>Clients (' + l.length + ')</h3><div class="row"><input id="cq" placeholder="Search by name or phone" oninput="drawClients()">' +
       '<select id="cs" class="fix" style="width:auto" onchange="drawClients()"><option value="last">Most recent visit</option><option value="visits">Most visits</option>' + (U.role === 'أخصائي' ? '' : '<option value="paid">Paid most</option>') + '<option value="name">By name</option></select></div>' +
-      '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>';
+      '<p class="muted" id="cc"></p><div class="scroll" id="ct"></div></div>' +
+      (U.role === 'أخصائي' ? '' : '<div class="card"><h3>Clients who stopped coming (last visit over 30 days ago)</h3><p><button class="sec" id="ib" onclick="showInactive()">Show list</button></p><div class="scroll" id="il"></div></div>');
     drawClients();
   });
 }
@@ -267,6 +268,13 @@ function drawClients() {
     h += '<tr class="pick" onclick="openFile(\'' + esc(p[0]) + '\')"><td><b>' + esc(p[1]) + '</b></td><td>' + esc(p[2]) + '</td><td>' + p[3] + '</td><td>' + esc(fd(p[4])) + '</td>' + (U.role === 'أخصائي' ? '' : '<td>' + money(p[5]) + '</td>') + '</tr>';
   });
   $('ct').innerHTML = h + '</table>';
+}
+function showInactive() {
+  busy($('ib'), true);
+  call('inactive', T).then(function (l) {
+    busy($('ib'), false);
+    $('il').innerHTML = l.length ? '<table><tr><th>Client</th><th>Phone</th><th>Last visit</th><th>Visits</th></tr>' + l.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.phone) + '</td><td>' + esc(fd(p.last)) + '</td><td>' + p.visits + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No clients in this list</p>';
+  }, function () { busy($('ib'), false); });
 }
 function openFile(pid) {
   openModal('<p class="muted">Loading...</p>');
@@ -299,6 +307,7 @@ function openClinical(i) {
       '<div><label>Weight (kg)</label><input id="cw" type="number" step="0.1" value="' + esc(g.weight) + '"></div>' +
       '<div><label>Diet type</label><input id="cd" list="dl" value="' + esc(g.diet) + '"><datalist id="dl">' + B.diets.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist></div></div>' +
       '<label>Notes</label><textarea id="cn" rows="3">' + esc(g.notes) + '</textarea>' +
+      (g.services.indexOf('InBody') >= 0 && g.services.length > 1 ? '<label>InBody notes</label><textarea id="cib" rows="2">' + esc(g.ibNotes || '') + '</textarea>' : '') +
       '<label>Medications & vitamins <span class="muted">(edit if anything changed)</span></label><textarea id="cm2" rows="2">' + esc(g.meds && g.meds !== '—' ? g.meds : (f.meds && f.meds !== '—' ? f.meds : '')) + '</textarea>' +
       clientDetails(g, f) +
       '<p class="row"><button id="cs" onclick="saveClinical(' + esc(g.order) + ')">Save and close visit</button><button class="sec" onclick="closeModal()">Cancel</button></p></div>' + fileHtml(f, g.order));
@@ -323,8 +332,9 @@ function clientDetails(g, f) {
 }
 function saveClinical(order) {
   busy($('cs'), true);
-  call('saveClinical', T, {order: order, weight: $('cw').value, diet: $('cd').value, notes: $('cn').value, meds: $('cm2').value,
-    info: (function () { var o = {}; [['height', 'ch'], ['w0', 'cw0'], ['blood', 'cbt'], ['history', 'chi']].forEach(function (p) { if ($(p[1])) o[p[0]] = $(p[1]).value; }); return o; })()}).then(function () {
+  var body = {order: order, weight: $('cw').value, diet: $('cd').value, notes: $('cn').value, meds: $('cm2').value}; if ($('cib')) body.ibNotes = $('cib').value;
+  call('saveClinical', T, Object.assign(body, {
+    info: (function () { var o = {}; [['height', 'ch'], ['w0', 'cw0'], ['blood', 'cbt'], ['history', 'chi']].forEach(function (p) { if ($(p[1])) o[p[0]] = $(p[1]).value; }); return o; })()})).then(function () {
     var d = $('cd').value.trim(); if (d && B.diets.indexOf(d) < 0) B.diets.push(d);
     closeModal(); toast('Saved'); vToday();
   }, function () { busy($('cs'), false); });
